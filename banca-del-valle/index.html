@@ -135,6 +135,12 @@ header button{padding:8px}
 .card h2{font-size:17px}
 }
 
+
+.wire{display:grid;grid-template-columns:1.3fr 1fr;gap:14px 26px;background:linear-gradient(105deg,#fff,#eef8f6);border-left:4px solid #168970;align-items:center}
+.wire h2{margin:7px 0;font-size:17px}.wire>small{grid-column:1/-1;border-top:1px solid #d5e5e4;padding-top:10px}
+.records{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin:12px 0}
+details .duo{margin-top:12px}.field{min-width:0}dialog:has(.records),dialog:has(details #capacity){max-width:min(680px,95vw)}
+@media(max-width:700px){.wire{grid-template-columns:1fr}.wire h2{font-size:15px}header .row{gap:5px}header button{font-size:12px}.metric .number{font-size:17px}}
 </style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json" hidden>
 <script>
@@ -185,8 +191,197 @@ const num = (v, d = 0) => v.toLocaleString('es-HN', {
   minimumFractionDigits: d,
   maximumFractionDigits: d
 });
-const cash = v => (v < 0 ? '−' : '') + 'L ' + num(Math.abs(v));
-const money = v => Math.abs(v) >= 1e6 ? (v < 0 ? '−' : '') + 'L ' + num(Math.abs(v) / 1e6, 2) + ' M' : cash(v);
+
+const unit=()=>s.usd?'US$':'L', fx=()=>s.usd?s.fx:1, round2=v=>Math.round(v*100)/100;
+const native=v=>(v<0?'−':'')+'L '+num(Math.abs(v));
+const cash=(v,d=s.usd?2:0)=>(v<0?'−':'')+unit()+' '+num(Math.abs(v)/fx(),d);
+const money=v=>Math.abs(v)/fx()>=1e6?cash(v/1e6,2)+' M':cash(v);
+const displayLog=t=>esc(t).replace(/L 12,5 millones/g,'L 12,500,000').replace(/\bL ([\d,]+)/g,(_,n)=>cash(+n.replaceAll(',','')));
+function toggleCurrency(){
+ const entries=[...document.querySelectorAll('main input, main select')].filter(e=>e.id&&e.value!==''&&e.checkValidity()).map(e=>[e.id,value(e.id),e.dataset.original!==undefined]);
+ s.usd=!s.usd;render();
+ for(let [id,v,isCash] of entries){
+   let el=$(id); if(!el)continue;
+   if(isCash){el.value=round2(v/fx());el.dataset.original=v;el.dataset.shown=el.value}
+   else el.value=v;
+ }
+}
+function field(label,id,v,min=0,max=1e10,step=1){
+ const monetary=label.includes('(L)')||id==='bond';
+ let data='';
+ if(monetary){
+   label=label.replace(' en lempiras',' (L)').replace('(L)',' ('+unit()+')');
+   data=' data-original="'+Number(v)+'" data-shown="'+round2(v/fx())+'" data-min="'+min+'" data-max="'+max+'"';
+   v=round2(v/fx()); min=round2(min/fx());max=round2(max/fx());step=s.usd ? .01 : 1;
+ }
+ return '<label class="field">'+label+'<input id="'+id+'" type="number" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"'+data+'></label>';
+}
+const headlines=[
+ ['reporta ganancias récord tras reducir costos',4,11],
+ ['revela pérdidas contables y suspende dividendos',-26,-13],
+ ['gana una licitación de alcance nacional',3,9],
+ ['pierde su principal contrato comercial',-17,-6],
+ ['anuncia una alianza de distribución regional',2,7],
+ ['enfrenta una investigación por cifras inconsistentes',-21,-9]
+];
+const macroNews=['Aumentan las remesas y la oferta de dólares','Sube la factura petrolera y la demanda de dólares','Las exportaciones de café fortalecen al lempira','Caen las reservas de divisas del país'];
+function nextNews(){
+ let i=Math.floor(rand(0,10)), h=Math.floor(rand(0,headlines.length)),m=Math.floor(rand(0,4));
+ let forecast=round2(clamp(s.fx*(1+(m%2?1:-1)*rand(.001,.008)),10,80));
+ return {i,h,m,forecast};
+}
+function moveMarket(){
+ const {i,h,m,forecast}=s.news,story=headlines[h],before=stocks(),prior=s.fx;
+ s.stock.forEach((x,k)=>{
+   let old=x.price,delta=k===i?rand(story[1],story[2]):rand(-1.1,1.2);
+   x.price=Math.max(.1,round2(old*(1+delta/100)));
+   x.change=100*(x.price/old-1);
+ });
+ s.carry+=stocks()-before;
+ s.fx=round2(prior+(forecast-prior)*rand(.7,1.3));
+ s.lastNews=issuers[i]+' '+story[0]+' · '+(s.stock[i].change>0?'+':'')+pct(s.stock[i].change)+' · '+num(prior,2)+' → '+num(s.fx,2)+' HNL/USD';
+ log(s.lastNews);s.news=nextNews();
+}
+function bulletin(){
+ let {i,h,m,forecast}=s.news,a=headlines[h];
+ return '<section class="card section wire"><div><div class="spread">'+pill('Próximo avance')+link('Ir a bolsa',7)+'</div><h2>'+issuers[i]+' '+a[0]+'</h2>'+codes[i]+' · '+cash(s.stock[i].price,2)+' &nbsp; '+change(a[1])+' a '+change(a[2])+'</div><div><small>DIVISAS · 1 USD</small><h2>'+num(s.fx,2)+' → '+num(forecast,2)+' HNL</h2>'+macroNews[m]+'. Proyección para el próximo avance.</div>'+(s.lastNews?'<small>Último impacto · '+esc(s.lastNews)+'</small>':'')+'</section>';
+}
+function reference(k,i){
+ return round2(Math.max(.25,(k==='lr'?[17.5,14.5,11,16.5,12.5]:[2,3.75,5.25])[i]+s.base-5.5));
+}
+function spreadRates(k){return s[k].map((v,i)=>round2(v-reference(k,i)))}
+function trackRates(){
+ for(let k of ['lr','dr'])if(s.track[k])s[k]=s[k].map((v,i)=>clamp(round2(reference(k,i)+s.gaps[k][i]),0,k==='lr'?45:25));
+}
+function ratePanel(k){
+ const loans=k==='lr',id=k[0];
+ return card(loans?'Tasas activas · Créditos':'Tasas pasivas · Depósitos',
+ '<div class="spread">'+pill(s.track[k]?'Seguimiento activo':'Tasas manuales')+action(s.track[k]?'Dejar de seguir':'Seguir al mercado',loans?'trackLoans':'trackDeposits',0,'')+'</div>'+
+ (loans?products:deposits).map((p,i)=>field(p+' (%) · Mercado '+pct(reference(k,i)),id+i,round2(s[k][i]),0,loans?45:25,.01)).join('')+
+ (loans?'':field('Mantenimiento mensual por cliente (L)','fee',s.fee,0,500))+
+ action('Guardar tasas',loans?'loans':'prices')+empty('Al seguir el mercado, cada tasa conserva su diferencia en puntos porcentuales al cierre mensual, dentro de los límites permitidos.'));
+}
+function saveRates(k){
+ let previous=s[k];
+ s[k]=previous.map((_,i)=>value(k[0]+i));
+ s.gaps[k]=spreadRates(k).map((gap,i)=>s.track[k]&&previous[i]===s[k][i]?s.gaps[k][i]:gap);
+}
+
+
+function dossier(x){
+ let seed=x.folio*73129+1787;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),int=(a,b)=>Math.floor(a+random()*(b-a+1));
+ const good=x.folio===1&&x.name==='Sofía Cruz',stress=good ? .05 : random(),cards=good?2:int(0,3),loans=int(1,3),queries=good?1:int(0,6);
+ const income=Math.round(x.original*(1/x.duration+x.initialRate/1200)*(good?5:1.8+random()*4.5)/100)*100+8500;
+ let expenses=Math.round(income*(.28+random()*.26)),accounts=[],late=0,worst=0,current=0,age=0;
+ for(let i=0;i<cards+loans;i++){
+   let card=i<cards,closed=!card&&i===cards+loans-1,months=int(6,60),offset=closed?int(1,18):0;
+   let limit=Math.ceil(income*(card ? .4+random():1+random()*3)/1000)*1000;
+   let balance=closed?0:Math.floor(limit*(card?stress*.75+random()*.24:.1+random()*.7));
+   let due=closed?0:Math.ceil(card?balance*.05:balance/int(12,42));
+   let history=[],days=0;
+   for(let j=0;j<months;j++){
+     days=random()<(days ? .35 :stress**3*.15)?Math.min(90,days+30):0;
+     if(closed&&j===months-1)days=0;
+     history.push(days); if(days)late++;worst=Math.max(worst,days);
+   }
+   current=Math.max(current,days);age=Math.max(age,months+offset);
+   accounts.push({bank:issuers[(i+x.folio)%6],kind:card?'Tarjeta':x.type>=3?'Comercial':products[int(0,2)],card,closed,limit,balance,due,history,offset});
+ }
+ let plastic=accounts.filter(a=>a.card),usage=cards?100*sum(plastic.map(a=>a.balance))/sum(plastic.map(a=>a.limit)):0;
+ let score=clamp(Math.round(775+age*.95-queries*9-(cards?usage*1.6:32)-late*13-worst*.85-current*1.3),300,850);
+ return {accounts,score,usage,income,expenses,queries,late,worst,current,age,cards,due:sum(accounts.map(a=>a.due)),balance:sum(accounts.map(a=>a.balance))};
+}
+function profileLoan(x){
+ x.folio=++s.serial;x.original=x.amount;x.duration=x.term;x.initialRate=x.rate;x.asOf=s.t+(s.day>30?1:0);
+ x.score=dossier(x).score;
+ return x;
+}
+function capacity(x,d=dossier(x)){
+ let first=x.amount*(1/x.term+x.rate/1200),total=d.due+first;
+ return {first,dti:100*total/d.income,left:d.income-total-d.expenses};
+}
+function riskOf(x){
+ let c=x.folio?capacity(x):null;
+ return (900-x.score)/11000*(1-s.tech*.09)*(s.staff[0] ? .68 : 1)*(c&&c.left<0?2:c&&c.dti>45?1.5:1);
+}
+function affordability(x){
+ let d=dossier(x),c=capacity(x,d);
+ return line('Primera cuota',cash(c.first))+line('Cuotas totales / ingreso',pct(c.dti))+line('Disponible tras gastos y cuotas',cash(c.left))+line('Riesgo mensual estimado',pct(riskOf(x)*100));
+}
+function refreshOffer(i){
+ try{ $('capacity').innerHTML=affordability({...s.pending[i],amount:value('authorized'),rate:value('offerRate')}); }
+ catch{$('capacity').textContent='Revisá el monto y la tasa.'}
+}
+function fileView(x){
+ let d=dossier(x);
+ return '<div class="spread">'+pill('Expediente '+x.folio+' · '+date(x.asOf))+pill('Puntaje '+d.score+' / 850',d.score<650?'danger':'')+'</div>'+
+ empty('Simulación educativa de 300 a 850. Modelo propio, sin datos ni puntaje oficial de Equifax. Influyen atrasos, antigüedad, consultas y uso de tarjetas.')+
+ line(products[x.type]+' · '+x.duration+' meses',cash(x.original))+
+ line(x.type>=3?'Flujo mensual del negocio':'Ingreso mensual',cash(d.income))+line('Gastos fijos',cash(d.expenses))+line('Deuda pendiente',cash(d.balance))+line('Cuotas y mínimos mensuales',cash(d.due))+
+ line('Tarjetas · utilización',d.cards?d.cards+' · '+pct(d.usage):'Sin tarjetas')+line('Antigüedad · consultas en 6 meses',d.age+' meses · '+d.queries)+
+ line('Meses con atraso por cuenta',d.late)+line('Mora actual / máxima',d.current+' / '+d.worst+' días')+
+ '<h3>Historial por cuenta</h3>'+empty('Abrí cada cuenta para ver todos sus pagos. Los números indican días de atraso.')+
+ d.accounts.map(a=>'<details><summary>'+a.bank+' · '+a.kind+' · '+(a.closed?'Cancelado':cash(a.balance))+'</summary>'+
+ line(a.card?'Límite':'Monto inicial',cash(a.limit))+line('Saldo',cash(a.balance))+
+ (a.card?line('Utilización',pct(100*a.balance/a.limit)):'')+line(a.card?'Pago mínimo':'Cuota',cash(a.due))+
+ '<div class="records">'+a.history.map((n,j)=>'<small class="'+(n?'down':'up')+'">'+date(x.asOf-a.offset-a.history.length+j+1)+' · '+(n||'Al día')+'</small>').join('')+'</div></details>').join('');
+}
+function evaluateLoan(i){
+ let x=s.pending[i];
+ modal('Solicitud de '+esc(x.name),fileView(x)+'<h3>Decisión de crédito</h3>'+empty(reason(x))+
+ field('Tasa anual (%)','offerRate',x.rate,0,45,.01)+field('Monto autorizado (L)','authorized',x.amount,1000,x.amount)+
+ '<div id="capacity">'+affordability(x)+'</div><p>El capital se amortiza en partes iguales. Los intereses bajan con el saldo.</p><div class="row">'+action('Aprobar','approve',i)+action('Rechazar','deny',i,'')+'</div><p id="error"></p>');
+ $('authorized').oninput=$('offerRate').oninput=()=>refreshOffer(i);
+}
+const officers=['Elena','Carlos','Lucía'];
+function issues(x,a){
+ let d=dossier(x),c=capacity(x,d),out=[];
+ if(a.type&&a.type!==x.type+1)out.push('producto');
+ if(x.score<a.score)out.push('puntaje');
+ if(x.amount<a.min||x.amount>a.max)out.push('monto');
+ if(c.dti>a.dti)out.push('endeudamiento');
+ if(c.left<0)out.push('ingreso insuficiente');
+ if(d.usage>a.use)out.push('uso de tarjetas');
+ if(d.worst>a.late)out.push('mora histórica');
+ if(x.term>a.term)out.push('plazo');
+ if(s.cash-x.amount<sum(s.dep)*.18||capital()<.105*(credit()+x.amount+stocks()*1.5))out.push('reservas o solvencia');
+ return out;
+}
+function reason(x){
+ return s.agents.map((a,i)=>a.on?officers[i]+' · '+(issues(x,a).join(', ')||'cumple'):'').filter(Boolean).join(' / ')||'Revisión manual. Los agentes están desactivados.';
+}
+function autoReview(x){
+ let i=s.agents.findIndex(a=>a.on&&!issues(x,a).length);
+ if(i<0)return;
+ approve(x,officers[i]);log(officers[i]+' aprobó el expediente '+x.folio+' por '+native(x.amount));
+}
+function agentsPanel(){
+ return card('Agentes de crédito',empty('El primer agente que cumpla todas las reglas aprobará cada nueva solicitud. Los demás casos quedan para vos. Siempre se verifican el ingreso disponible y las reservas.')+
+ s.agents.map((a,i)=>'<details><summary>'+officers[i]+' · '+(a.on?'Activo':'Inactivo')+' · '+(products[a.type-1]||'Todos los productos')+'</summary>'+
+ group([select('Modo','on'+i,['Inactivo','Automático'],+a.on),select('Producto','type'+i,['Todos',...products],a.type),
+ field('Puntaje mínimo','score'+i,a.score,300,850),field('Plazo máximo en meses','term'+i,a.term,1,360),
+ field('Monto mínimo (L)','min'+i,a.min),field('Monto máximo (L)','max'+i,a.max),
+ field('Cuotas / ingreso máx. (%)','dti'+i,a.dti,0,100),field('Uso de tarjetas máx. (%)','use'+i,a.use,0,100),
+ select('Mora histórica máxima','late'+i,['Sin atrasos','30 días','60 días','90 días'],a.late/30)])+'</details>').join('')+
+ '<div class="row">'+action('Guardar agentes','policy')+action('Guardar y evaluar pendientes','review',0,'')+'</div>');
+}
+function policies(){
+ s.agents=s.agents.map((a,i)=>{
+   let p={}; for(let k of Object.keys(a))p[k]=value(k+i);
+   p.on=!!p.on;p.late*=30;ensure(p.min<=p.max,'Revisá los montos de '+officers[i]);return p;
+ });
+}
+function migrate(){
+ if(s.agents)return;
+ s.serial=0;s.fx=27;s.usd=false;s.carry=0;s.news=nextNews();s.audit=[];
+ s.track={lr:s.follow,dr:s.follow};s.gaps={lr:spreadRates('lr'),dr:spreadRates('dr')};
+ s.agents=officers.map((_,i)=>({on:i===0&&s.auto,type:[0,2,3][i],min:0,max:[s.limit,650000,2200000][i],score:[Math.min(s.score,850),720,750][i],term:[120,60,180][i],dti:40,use:50,late:0}));
+ s.pending.forEach(profileLoan);
+}
+
+
+
 const pct = v => num(v, 2) + ' %';
 const sum = a => a.reduce((x, y) => x + y, 0);
 const esc = x => String(x).replace(/[&<>"']/g, a => '&#' + a.charCodeAt(0) + ';');
@@ -275,15 +470,15 @@ function point() {
 }
 function request(i) {
   let type = i % 5;
-  return {
-    name: names[Math.floor(rand(0, names.length))],
+  return profileLoan({
+    name: (type>=3?[names[1],names[4],names[6],names[8],names[12]]:names.filter((_,k)=>![1,4,6,8,12].includes(k)))[Math.floor(rand(0,type>=3?5:11))],
     type,
     amount: Math.floor(rand(5, [30, 65, 220, 170, 360][type])) * 10000,
-    score: Math.floor(rand(510, 885)),
+
     term: [24, 48, 120, 36, 60][type],
     rate: s.lr[type],
     age: 0
-  };
+  });
 }
 // Las 24 observaciones iniciales representan el historial heredado del banco.
 function setup() {
@@ -317,6 +512,7 @@ function setup() {
     age: 0
   }];
   log('Iniciaste tu mandato con dos sucursales y L 12,5 millones de capital.');
+  migrate();
 }
 function log(text) {
   s.log.unshift(date(s.t) + ' · ' + text);
@@ -345,10 +541,11 @@ function spend(v) {
   pay(v);
   s.expense += v;
 }
-function approve(x) {
+function approve(x,by='Dirección') {
   ensure(x.amount <= s.cash && s.cash - x.amount >= sum(s.dep) * .18, 'El desembolso dejaría pocas reservas.');
   ensure(capital() >= .105 * (credit() + x.amount + stocks() * 1.5), 'El crédito excede el límite de solvencia.');
   pay(x.amount);
+  s.audit.unshift({...x,by});
   s.loans.push({
     ...x
   });
@@ -366,7 +563,7 @@ function closeMonth() {
   let rivalCount = s.stock.filter(x => x.owned).length;
   s.cash += fees;
   for (let x of s.loans) {
-    let risk = (900 - x.score) / 11000 * (1 - s.tech * .09) * (s.staff[0] ? .68 : 1);
+    let risk=riskOf(x);
     if (!x.seed && Math.random() < risk) {
       let write = x.amount * (x.type === 2 ? .2 : x.type === 1 ? .35 : .68);
       s.cash += x.amount - write;
@@ -405,9 +602,9 @@ function closeMonth() {
   let old = s.base;
   s.base = clamp(old + [-.5, -.25, 0, .25, .5][Math.floor(rand(0, 5))], 2, 12);
   let shock = rand(-.017, .017);
-  if (s.follow) {
-    for (let rates of [s.dr, s.lr]) rates.forEach((v, i) => rates[i] = clamp(v + s.base - old, 0, rates === s.dr ? 25 : 45));
-  }
+  trackRates();
+
+
   let growth = .014 + (s.trust - 65) * .0007 + (s.tech - 1) * .007 + (s.campaign > 0 ? .046 : 0) + (s.staff[2] ? .011 : 0) + s.alliances.length * .002 + shock - Math.max(0, s.fee - 65) * .0006;
   s.clients = clamp(Math.round(s.clients * (1 + growth) + s.branches.length * 135), 10, s.branches.length * 11000 + s.tech * 12000);
   s.dep = s.dep.map((d, i) => {
@@ -420,12 +617,12 @@ function closeMonth() {
     s.cash += delta;
     return d + delta;
   });
-  let before = stocks();
-  for (let x of s.stock) {
-    x.change = rand(-7, 8) + shock * 100;
-    x.price = Math.max(1, Math.round(x.price * (1 + x.change / 100) * 100) / 100);
-  }
-  let gain = stocks() - before;
+  let gain=s.carry;s.carry=0;
+
+
+
+
+
   let operating = 135000 + s.branches.length * 42000 + s.salary + s.tech * 16500 + s.security * 9000 + sum(s.staff.map((v, i) => v ? [37000, 44000, 35000, 39000][i] : 0));
   let other = rivalCount * 175000 + s.alliances.length * 15000;
   s.cash += other - operating;
@@ -436,7 +633,7 @@ function closeMonth() {
     s.cash -= hit;
     loss += hit;
     s.trust -= 5;
-    s.event = 'Una caída del sistema generó gastos por ' + cash(hit) + '.';
+    s.event = 'Una caída del sistema generó gastos por ' + native(hit) + '.';
   } else if (eventRoll > .87) {
     other += 120000;
     s.cash += 120000;
@@ -475,11 +672,11 @@ function closeMonth() {
   for (let i = 0; i < Math.min(15, 4 + s.branches.length + s.tech); i++) {
     let x = request((i + s.t) % 5);
     s.pending.push(x);
-    if (s.auto && x.score >= s.score && x.amount <= s.limit) {
-      try {
-        approve(x);
-      } catch {}
-    }
+    autoReview(x);
+
+
+
+
   }
   s.offer = (s.offer + 1) % 6;
   s.accepted = false;
@@ -503,7 +700,7 @@ function closeMonth() {
     log(ok ? 'Inspección trimestral favorable.' : 'Incumplimiento. Reforzá liquidez o capital.');
   }
   s.history.push(point());
-  log(s.event + ' Resultado de ' + s.reports[0].date + ' · ' + cash(net));
+  log(s.event + ' Resultado de ' + s.reports[0].date + ' · ' + native(net));
   if (capital() >= 2e8 && !s.goal) {
     s.goal = true;
     log('Objetivo alcanzado en el mes ' + s.t + '.');
@@ -514,7 +711,7 @@ const btn = (label, action, style = '', disabled = false) => '<button class="' +
 const link = (label, n) => btn(label, 'openPage(' + n + ')', 'quiet');
 const card = (title, content, cls = '') => '<section class="card ' + cls + '"><h2>' + title + '</h2>' + content + '</section>';
 const line = (a, b) => '<div class="line"><span>' + a + '</span><strong>' + b + '</strong></div>';
-const field = (label, id, v, min = 0, max = 1e10, step = 1) => '<label class="field">' + label + '<input id="' + id + '" type="number" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '"></label>';
+
 const select = (label, id, options, index = 0) => '<label class="field">' + label + '<select id="' + id + '">' + options.map((x, i) => '<option value="' + i + '" ' + (i === index ? 'selected' : '') + '>' + x + '</option>').join('') + '</select></label>';
 const group = (a, cls = 'duo') => '<div class="' + cls + '">' + a.join('') + '</div>';
 const pill = (text, style = '') => '<span class="pill ' + style + '">' + text + '</span>';
@@ -528,7 +725,7 @@ const modal = (title, body) => {
 const value = id => {
   let el = $(id);
   ensure(el && el.value !== '' && el.checkValidity() && Number.isFinite(+el.value), 'Revisá el campo ' + (el?.parentElement.textContent || id) + '.');
-  return +el.value;
+  return el.dataset.original===undefined?+el.value:+el.value===+el.dataset.shown?+el.dataset.original:clamp(Math.round(+el.value*fx()),+el.dataset.min,+el.dataset.max);
 };
 const change = v => '<span class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + pct(v) + '</span>';
 function chart(values, small = false, color = '#60dfbc') {
@@ -542,13 +739,13 @@ function chart(values, small = false, color = '#60dfbc') {
     ticks = '';
   for (let i = 0; i < 5; i++) {
     let y = 22 + i * 36.25;
-    grid += '<path d="M68 ' + y + 'H570" stroke="#345268" stroke-dasharray="3 4"/><text x="0" y="' + (y + 4) + '" fill="#bcd0de" font-size="12">' + num((high - i * range / 4) / 1e6, 1) + ' M</text>';
+    grid += '<path d="M68 ' + y + 'H570" stroke="#345268" stroke-dasharray="3 4"/><text x="0" y="' + (y + 4) + '" fill="#bcd0de" font-size="12">' + num((high - i * range / 4) / fx() / 1e6, 1) + ' M</text>';
   }
   for (let i = 0; i < 5; i++) {
     let idx = Math.round(i * (values.length - 1) / 4);
     ticks += '<text x="' + coords[idx][0] + '" y="195" text-anchor="middle" font-size="12" fill="#c0d3df">' + date(s.t - values.length + idx + 1).slice(0, 3) + '</text>';
   }
-  return '<svg viewBox="0 0 590 206" role="img" aria-label="Evolución mensual en lempiras"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#40d5aa" stop-opacity=".4"/><stop offset="1" stop-color="#40d5aa" stop-opacity="0"/></linearGradient></defs>' + grid + '<path d="' + path + ' L570 169 H68Z" fill="url(#shade)"/><path d="' + path + '" stroke="' + color + '" stroke-width="3.5" stroke-linejoin="round" fill="none"/>' + ticks + coords.map(([x, y], i) => '<circle cx="' + x + '" cy="' + y + '" r="' + (i === values.length - 1 ? 5 : 4) + '" fill="' + color + '" opacity="' + (i === values.length - 1 ? 1 : 0) + '"><title>' + date(s.t - values.length + i + 1) + ' · ' + cash(values[i]) + '</title></circle>').join('') + '</svg>';
+  return '<svg viewBox="0 0 590 206" role="img" aria-label="Evolución mensual en '+(s.usd?'dólares':'lempiras')+'"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#40d5aa" stop-opacity=".4"/><stop offset="1" stop-color="#40d5aa" stop-opacity="0"/></linearGradient></defs>' + grid + '<path d="' + path + ' L570 169 H68Z" fill="url(#shade)"/><path d="' + path + '" stroke="' + color + '" stroke-width="3.5" stroke-linejoin="round" fill="none"/>' + ticks + coords.map(([x, y], i) => '<circle cx="' + x + '" cy="' + y + '" r="' + (i === values.length - 1 ? 5 : 4) + '" fill="' + color + '" opacity="' + (i === values.length - 1 ? 1 : 0) + '"><title>' + date(s.t - values.length + i + 1) + ' · ' + cash(values[i]) + '</title></circle>').join('') + '</svg>';
 }
 function observedSeries(j, n) {
   let a = s.history.slice(-n).map(x => x[j]);
@@ -567,20 +764,20 @@ function requests(short = false) {
   let a = short ? s.pending.slice(0, 3) : s.pending;
   return card('<div class="spread">Solicitudes de crédito ' + (short ? link('Ver todas', 3) : pill(a.length + ' pendientes')) + '</div>', a.length ? table(['Solicitante', 'Producto', 'Monto', 'Puntaje', 'Tasa', 'Decisión'], a.map((x, i) => [esc(x.name), products[x.type], money(x.amount), pill(x.score, x.score < 620 ? 'danger' : x.score < 740 ? 'warn' : ''), pct(x.rate), btn('Evaluar', 'evaluateLoan(' + i + ')')])) : empty('Sin solicitudes pendientes. Llegarán más al cierre mensual.'), 'section');
 }
-function evaluateLoan(i) {
-  let x = s.pending[i],
-    r = x.rate / 1200;
-  modal('Solicitud de ' + esc(x.name), line(products[x.type], cash(x.amount)) + line('Puntaje crediticio', x.score + ' / 900') + line('Plazo', x.term + ' meses') + line('Primera cuota estimada', cash(x.amount / x.term + x.amount * r)) + line('Riesgo de impago mensual', pct((900 - x.score) / 110 * (1 - s.tech * .09) * (s.staff[0] ? .68 : 1))) + field('Tasa anual (%)', 'offerRate', x.rate, 1, 45, .01) + field('Monto autorizado (L)', 'authorized', x.amount, 1000, x.amount) + '<div class="row">' + action('Aprobar', 'approve', i) + action('Rechazar', 'deny', i, '') + '</div><p>Las cuotas amortizan una parte fija del capital. El interés baja con el saldo.</p><p id="error"></p>');
-}
+
+
+
+
+
 function dashboard() {
   let a = observedSeries(series, period),
     d = a.at(-1) - a[0];
   let graph = '<section class="card chart"><div class="spread"><h2>Evolución del capital</h2><div>' + [6, 12, 24].map(n => btn(n + 'M', 'period=' + n + ';render()', n === period ? 'sel' : '')).join('') + '</div></div><div class="number">' + money(a.at(-1)) + '</div><div><span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '') + money(d) + '</span> <small>en el período</small></div>' + chart(a) + '</section>';
-  let agenda = card('<div class="spread">Agenda del día ' + pill('Año ' + Math.min(20, Math.floor(s.t / 12) + 1)) + '</div>', agendaItem('file', 'Comité de crédito', s.pending.length + ' solicitudes por evaluar', 3) + agendaItem('bank', 'Mercado interbancario', s.accepted ? 'Oferta procesada' : 'Oferta de ' + issuers[s.offer], 1, 'blue') + agendaItem('shield', 'Próxima inspección', 'Cierre de ' + date(s.t + 2 - s.t % 3), 12, 'gold') + '<div class="spread"><small>Meta de capital · L 200 M</small><strong>' + num(capital() / 2e6, 1) + ' %</strong></div><progress value="' + Math.max(0, capital()) + '" max="200000000"></progress>');
-  return metrics() + group([graph, agenda], 'split') + requests(true) + group([card('Mercado', s.stock.slice(0, 4).map(x => line(x.name, money(x.price) + ' &nbsp; ' + change(x.change))).join('') + link('Abrir bolsa', 7)), card('Noticias y decisiones', s.log.slice(0, 4).map(t => '<p>' + esc(t) + '</p>').join('') + link('Ver historial', 1))]);
+  let agenda = card('<div class="spread">Agenda del día ' + pill('Año ' + Math.min(20, Math.floor(s.t / 12) + 1)) + '</div>', agendaItem('file', 'Comité de crédito', s.pending.length + ' solicitudes por evaluar', 3) + agendaItem('bank', 'Mercado interbancario', s.accepted ? 'Oferta procesada' : 'Oferta de ' + issuers[s.offer], 1, 'blue') + agendaItem('shield', 'Próxima inspección', 'Cierre de ' + date(s.t + 2 - s.t % 3), 12, 'gold') + '<div class="spread"><small>Meta de capital · ' + money(2e8) + '</small><strong>' + num(capital() / 2e6, 1) + ' %</strong></div><progress value="' + Math.max(0, capital()) + '" max="200000000"></progress>');
+  return metrics() + bulletin() + group([graph, agenda], 'split') + requests(true) + group([card('Mercado', s.stock.slice(0, 4).map(x => line(x.name, cash(x.price,2) + ' &nbsp; ' + change(x.change))).join('') + link('Abrir bolsa', 7)), card('Noticias y decisiones', s.log.slice(0, 4).map(t => '<p>' + displayLog(t) + '</p>').join('') + link('Ver historial', 1))]);
 }
 function inbox() {
-  return group([card('Oferta de ' + issuers[s.offer], s.accepted ? empty('Oferta aceptada. Habrá otra al cierre.') : '<p>Financiamiento interbancario de L 2 millones a seis meses por ' + pct(s.base + 1.1) + ' anual. Capital al vencimiento.</p>' + action('Aceptar préstamo', 'offer')), card('Entorno económico', empty(esc(s.event)) + line('Tasa de referencia', pct(s.base)) + line('Confianza del público', s.trust + '/100'))]) + card('Historial de decisiones', s.log.map(t => '<div class="line">' + esc(t) + '</div>').join(''));
+  return group([card('Oferta de ' + issuers[s.offer], s.accepted ? empty('Oferta aceptada. Habrá otra al cierre.') : '<p>Financiamiento interbancario de ' + money(2000000) + ' a seis meses por ' + pct(s.base + 1.1) + ' anual. Capital al vencimiento.</p>' + action('Aceptar préstamo', 'offer')), card('Entorno económico', empty(displayLog(s.event)) + line('Tasa de referencia', pct(s.base)) + line('Confianza del público', s.trust + '/100'))]) + card('Historial de decisiones', s.log.map(t => '<div class="line">' + displayLog(t) + '</div>').join(''));
 }
 function reports() {
   let r = s.reports[0];
@@ -599,36 +796,37 @@ function reports() {
   }).map(([k, v]) => line(k, cash(v))).join('') : empty('Disponible con el primer cierre mensual.'))]) + card('Cierres mensuales', table(['Mes', 'Intereses netos', 'Comisiones', 'Pérdidas', 'Utilidad', 'Capital final'], s.reports.map(x => [x.date, money(x.interest - x.paid), money(x.fees), money(x.loss), money(x.net), money(x.end)])));
 }
 function loans() {
-  return group([card('Oficial de crédito', empty('El oficial aprueba hasta tu límite cuando se alcanza el puntaje mínimo. El resto pasa a tu bandeja.') + select('Delegación', 'auto', ['Manual', 'Automática'], +s.auto) + field('Puntaje mínimo', 'score', s.score, 300, 900) + field('Límite por préstamo (L)', 'limit', s.limit, 0, 1e8) + action('Guardar política', 'policy')), card('Tasas anuales de crédito', products.map((p, i) => field(p + ' (%)', 'l' + i, +s.lr[i].toFixed(2), 0, 45, .01)).join('') + action('Actualizar tasas', 'loans'))]) + requests() + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), products[x.type], money(x.amount), pct(x.rate), x.term])));
+  return group([agentsPanel(),ratePanel('lr')])+requests()+card('Historial de aprobaciones',s.audit.length?table(['Expediente','Titular','Aprobó','Desembolso','Detalle'],s.audit.map((x,i)=>[x.folio,esc(x.name),esc(x.by),cash(x.amount),btn('Expediente','auditView('+i+')')])):empty('Sin decisiones todavía.'),'section') + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), products[x.type], money(x.amount), pct(x.rate), x.term])));
 }
+function auditView(i){let x=s.audit[i];modal(esc(x.name),fileView(x)+line('Aprobó '+esc(x.by),cash(x.amount)+' · '+pct(x.rate))+affordability(x))}
 function depositPage() {
-  return group([card('Precios y comisiones', deposits.map((p, i) => field(p + ' (%)', 'd' + i, +s.dr[i].toFixed(2), 0, 25, .01)).join('') + field('Mantenimiento mensual por cliente (L)', 'fee', s.fee, 0, 500) + select('Ajuste de tasas de crédito y depósito', 'follow', ['Manual', 'Seguir al mercado'], +s.follow) + action('Aplicar tarifas', 'prices')), card('Captación de clientes', line('Clientes activos', num(s.clients)) + deposits.map((p, i) => line(p, money(s.dep[i]))).join('') + line('Comisiones previstas al mes', money(s.clients * s.fee)) + line('Referencia', pct(s.base)) + empty('Seguir al mercado suma el cambio de la tasa de referencia a las tasas de nuevos créditos y depósitos. Las comisiones superiores a L 85 reducen la confianza.'))]);
+  return group([ratePanel('dr'),card('Captación de clientes', line('Clientes activos', num(s.clients)) + deposits.map((p, i) => line(p, money(s.dep[i]))).join('') + line('Comisiones previstas al mes', money(s.clients * s.fee)) + line('Referencia', pct(s.base)) + empty('Las comisiones superiores a ' + money(85) + ' reducen la confianza.'))]);
 }
 function network() {
-  return card('Red nacional', table(['Ciudad', 'Cobertura', 'Inversión', 'Acción'], zones.map((x, i) => [x, s.branches.includes(i) ? pill('Operativa') : 'Disponible', s.branches.includes(i) ? '—' : cash(450000 + i * 75000), s.branches.includes(i) ? 'L 42,000 / mes' : action('Abrir', 'branch', i)])) + empty('Cada sucursal suma capacidad para 11,000 clientes y atrae nuevos depósitos. El costo de apertura se registra como gasto.'));
+  return card('Red nacional', table(['Ciudad', 'Cobertura', 'Inversión', 'Acción'], zones.map((x, i) => [x, s.branches.includes(i) ? pill('Operativa') : 'Disponible', s.branches.includes(i) ? '—' : cash(450000 + i * 75000), s.branches.includes(i) ? '' + money(42000) + ' / mes' : action('Abrir', 'branch', i)])) + empty('Cada sucursal suma capacidad para 11,000 clientes y atrae nuevos depósitos. El costo de apertura se registra como gasto.'));
 }
 function treasury() {
   return group([card('Bonos del Estado', line('Disponible', money(s.cash)) + line('Rendimiento anual', pct(s.base + 1.5)) + field('Monto en lempiras', 'bond', 500000, 1000) + select('Vencimiento', 'term', ['3 meses', '6 meses', '12 meses']) + action('Comprar bonos', 'bond')), card('Préstamo a otro banco', select('Entidad', 'peer', issuers.slice(0, 6)) + field('Importe (L)', 'lent', 250000, 1000) + line('Condiciones', pct(s.base + 3) + ' · 3 meses') + action('Prestar', 'lend'))]) + card('Inversiones a plazo', table(['Emisor', 'Principal', 'Tasa', 'Meses restantes'], s.bonds.map(x => [esc(x.name), money(x.amount), pct(x.rate), x.term])));
 }
 function exchange() {
-  return card('Mercado de valores', line('Efectivo disponible', money(s.cash)) + table(['Emisor', 'Precio', 'Cambio', 'Títulos', 'Valor', 'Ganancia latente', 'Operar'], s.stock.map((x, i) => [x.name, 'L ' + num(x.price, 2), change(x.change), num(x.held), money(x.price * x.held), money(x.held * x.price - x.cost), x.owned ? pill('Integrado') : btn('Negociar', 'trade(' + i + ')')])) + empty('Cada empresa tiene un millón de títulos. La liquidación es inmediata y las cotizaciones cambian al cierre mensual.'));
+  return bulletin()+card('Mercado de valores', line('Efectivo disponible', money(s.cash)) + table(['Emisor', 'Precio', 'Cambio', 'Títulos', 'Valor', 'Ganancia latente', 'Operar'], s.stock.map((x, i) => [x.name, cash(x.price,2), change(x.change), num(x.held), money(x.price * x.held), money(x.held * x.price - x.cost), x.owned ? pill('Integrado') : btn('Negociar', 'trade(' + i + ')')])) + empty('Cada empresa tiene un millón de títulos. La liquidación es inmediata y las cotizaciones cambian con cada avance.'));
 }
 function trade(i) {
   let x = s.stock[i];
-  modal(x.name, line('Precio por acción', 'L ' + num(x.price, 2)) + line('Títulos en cartera', num(x.held)) + line('Caja', cash(s.cash)) + field('Cantidad de acciones', 'qty', 100, 1, 1000000) + '<div class="row">' + action('Comprar', 'buy', i) + action('Vender', 'sell', i, '') + '</div><p id="error"></p>');
+  modal(x.name, line('Precio por acción', cash(x.price,2)) + line('Títulos en cartera', num(x.held)) + line('Caja', cash(s.cash)) + field('Cantidad de acciones', 'qty', 100, 1, 1000000) + '<div class="row">' + action('Comprar', 'buy', i) + action('Vender', 'sell', i, '') + '</div><p id="error"></p>');
 }
 const sources = ['Banco central', 'Línea interbancaria', 'Bonos corporativos', 'Ampliación de capital'];
 function finance() {
   return group([card('Obtener fondos', select('Fuente', 'source', sources) + field('Monto (L)', 'amount', 1000000, 10000, 1e9) + select('Plazo de la deuda', 'length', ['3 meses', '12 meses', '36 meses']) + action('Revisar condiciones', 'quote')), card('Estructura de capital', line('Fondos propios', money(capital())) + line('Deuda financiera', money(debt())) + line('Tu participación', pct(s.ownership)) + line('Acciones en bolsa', s.listed ? 'Sí' : 'Sin cotizar') + empty('El crédito aporta liquidez. Emitir acciones aumenta el patrimonio y reduce tu porcentaje de propiedad. La oferta pública inicial exige licencia 3 y tres meses rentables.') + (s.listed ? '' : action('Salir a bolsa', 'ipo')))]) + card('Deudas y vencimientos', table(['Fuente', 'Principal', 'Interés anual', 'Meses', 'Acción'], s.debts.map((x, i) => [x.name, money(x.amount), pct(x.rate), x.term, action('Amortizar', 'repay', i, '')])));
 }
 function banks() {
-  return card('Bancos del país', empty('Un convenio genera L 15,000 mensuales. Para integrar un banco, comprá hasta alcanzar el 51 % con una prima del 10 %. La filial aportará L 175,000 al mes.') + table(['Entidad', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], s.stock.slice(0, 6).map((x, i) => [x.name, money(x.price * 1e6), pct(x.held / 1e4), x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.owned ? 'Integrado' : action('Fusionar', 'merge', i)])) + empty('Cada convenio cuesta L 80,000. La fusión sustituye al convenio y bloquea la venta de ese paquete de control.'));
+  return card('Bancos del país', empty('Un convenio genera ' + money(15000) + ' mensuales. Para integrar un banco, comprá hasta alcanzar el 51 % con una prima del 10 %. La filial aportará ' + money(175000) + ' al mes.') + table(['Entidad', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], s.stock.slice(0, 6).map((x, i) => [x.name, money(x.price * 1e6), pct(x.held / 1e4), x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.owned ? 'Integrado' : action('Fusionar', 'merge', i)])) + empty('Cada convenio cuesta ' + money(80000) + '. La fusión sustituye al convenio y bloquea la venta de ese paquete de control.'));
 }
 function team() {
   return group([card('Comité ejecutivo', table(['Cargo', 'Efecto', 'Sueldo mensual', ''], ['Riesgos', 'Finanzas', 'Mercadeo', 'Operaciones'].map((x, i) => [x, ['Reduce impagos 32 %', 'Reduce costo de deuda 0,75 puntos', 'Acelera captación', 'Mejora confianza'][i], cash([37000, 44000, 35000, 39000][i]), action(s.staff[i] ? 'Desvincular' : 'Contratar', 'hire', i, '')]))), card('Tecnología y seguridad', line('Banca digital', s.tech + ' / 5') + empty('Cada mejora aumenta la capacidad y reduce el riesgo de impagos.') + (s.tech < 5 ? action('Mejorar por ' + cash(s.tech * 350000), 'tech') : '') + line('Continuidad operativa', s.security + ' / 5') + empty('Reduce las interrupciones y pérdidas operativas.') + (s.security < 5 ? action('Reforzar por ' + cash(s.security * 120000), 'secure') : ''))], 'split');
 }
 function reputation() {
-  return group([card('Confianza del público', line('Reputación del banco', s.trust + ' / 100') + line('Campaña activa', s.campaign + ' meses') + empty('La publicidad acelera la captación durante tres meses. El programa comunitario mejora la confianza en 8 puntos.') + action('Publicidad · L 180,000', 'marketing') + ' ' + action('Programa comunitario · L 95,000', 'charity', 0, '')), card('Trayectoria personal', line('Reputación del director', s.rep + ' / 100') + empty('Ganás dos puntos por cierre trimestral rentable y conforme, uno al cumplir una deuda al vencimiento y dos por cada alianza nueva. Una infracción trimestral resta seis puntos.') + line('Alianzas', s.alliances.length) + line('Filiales', s.stock.filter(x => x.owned).length))]);
+  return group([card('Confianza del público', line('Reputación del banco', s.trust + ' / 100') + line('Campaña activa', s.campaign + ' meses') + empty('La publicidad acelera la captación durante tres meses. El programa comunitario mejora la confianza en 8 puntos.') + action('Publicidad · ' + money(180000) + '', 'marketing') + ' ' + action('Programa comunitario · ' + money(95000) + '', 'charity', 0, '')), card('Trayectoria personal', line('Reputación del director', s.rep + ' / 100') + empty('Ganás dos puntos por cierre trimestral rentable y conforme, uno al cumplir una deuda al vencimiento y dos por cada alianza nueva. Una infracción trimestral resta seis puntos.') + line('Alianzas', s.alliances.length) + line('Filiales', s.stock.filter(x => x.owned).length))]);
 }
 function regulator() {
   let ok = ratio() >= 10.5 && liquidity() >= 100;
@@ -682,7 +880,7 @@ function act(kind, i = 0) {
           q.rate = value('offerRate');
           q.amount = value('authorized');
           approve(q);
-          message = 'Préstamo desembolsado a ' + q.name + ' por ' + cash(q.amount);
+          message = 'Préstamo desembolsado a ' + q.name + ' por ' + native(q.amount);
           break;
         }
       case 'deny':
@@ -690,17 +888,32 @@ function act(kind, i = 0) {
         message = 'Solicitud rechazada.';
         break;
       case 'policy':
-        s.auto = !!value('auto');
-        s.score = value('score');
-        s.limit = value('limit');
+      case 'review':
+        policies();
+        if(kind==='review'){
+          let n=s.pending.length;
+          [...s.pending].forEach(autoReview);
+          message='Aprobadas · '+(n-s.pending.length)+' · Pendientes · '+s.pending.length;
+        }
+
+
         break;
+      case 'trackLoans':
+      case 'trackDeposits': {
+        let k=kind==='trackLoans'?'lr':'dr';
+        saveRates(k);
+        s.gaps[k]=spreadRates(k);if(k==='dr')s.fee=value('fee');
+        s.track[k]=!s.track[k];
+        message=(k==='lr'?'Créditos':'Depósitos')+(s.track[k]?' · Seguimiento activado.':' · Tasas manuales.');
+        break;
+      }
       case 'prices':
-        s.dr = deposits.map((_, j) => value('d' + j));
-        s.follow = !!value('follow');
+        saveRates('dr');
+
         s.fee = value('fee');
         break;
       case 'loans':
-        s.lr = products.map((_, j) => value('l' + j));
+        saveRates('lr');
         break;
       case 'branch':
         ensure(!s.branches.includes(i), 'Ya hay una oficina.');
@@ -734,7 +947,7 @@ function act(kind, i = 0) {
             rate: s.base + (isBond ? 1.5 : 3),
             term: isBond ? [3, 6, 12][value('term')] : 3
           });
-          message = 'Inversión en ' + name + ' por ' + cash(amount);
+          message = 'Inversión en ' + name + ' por ' + native(amount);
           break;
         }
       case 'buy':
@@ -837,7 +1050,7 @@ function act(kind, i = 0) {
           s.ownership = (capital() * s.ownership + 100 * a) / (capital() + a);
           s.cash += a;
           s.personal -= a;
-          message = 'Aporte del director por ' + cash(a);
+          message = 'Aporte del director por ' + native(a);
           break;
         }
       case 'pay':
@@ -850,7 +1063,7 @@ function act(kind, i = 0) {
     $('box').close();
     if (message !== 'Cambios guardados.') log(message);
     render();
-    notify(message);
+    notify(displayLog(message));
   } catch (err) {
     s = old;
     let error = $('error');
@@ -869,7 +1082,7 @@ function fund(k, a, term) {
     term
   });
   s.cash += a;
-  log(sources[k] + ' · ' + cash(a));
+  log(sources[k] + ' · ' + native(a));
   $('box').close();
   render();
   notify('Financiamiento recibido.');
@@ -878,14 +1091,15 @@ function advance() {
   if (s.ended) return;
   let n = [1, 7, 31 - s.day, (2 - s.t % 3) * 30 + 31 - s.day][value('time')],
     previous = s.t;
+  moveMarket();
   while (n > 0 && !s.ended) {
     let days = Math.min(n, 31 - s.day);
     s.day += days;
     n -= days;
-    if (s.day > 30) closeMonth();else if (s.day % 7 === 1) s.pending.push(request((s.t + s.day) % 5));
+    if (s.day > 30) closeMonth();else if (s.day % 7 === 1) {let x=request((s.t+s.day)%5);s.pending.push(x);autoReview(x);}
   }
   render();
-  if (s.ended || previous < 120 && s.t >= 120) modal(s.ended || 'Balance de la primera década', line('Capital propio', money(capital())) + line('Meta de L 200 millones', capital() >= 2e8 ? 'Cumplida' : 'Pendiente') + line('Reputación personal', s.rep + '/100') + empty(s.ended ? 'Podés exportar el resultado o empezar otra campaña.' : 'Podés continuar hasta completar 20 años.'));else if (s.t !== previous) notify('Cierre de ' + s.reports[0].date + ' · ' + money(s.reports[0].net) + ' de resultado');
+  if (s.ended || previous < 120 && s.t >= 120) modal(s.ended || 'Balance de la primera década', line('Capital propio', money(capital())) + line('Meta de ' + money(200000000) + '', capital() >= 2e8 ? 'Cumplida' : 'Pendiente') + line('Reputación personal', s.rep + '/100') + empty(s.ended ? 'Podés exportar el resultado o empezar otra campaña.' : 'Podés continuar hasta completar 20 años.'));else if (s.t !== previous) notify('Cierre de ' + s.reports[0].date + ' · ' + money(s.reports[0].net) + ' de resultado');
 }
 function openPage(n) {
   page = n;
@@ -894,7 +1108,7 @@ function openPage(n) {
   window.scrollTo(0, 0);
 }
 function settings() {
-  modal('Mi partida', line('Banco', esc(s.name)) + line('Tiempo gestionado', s.t + ' meses') + empty('El juego se guarda en este navegador. Exportá una copia para continuar en otro dispositivo.') + '<div class="row">' + btn('Exportar partida', 'downloadSave()', 'primary') + btn('Importar', "$('upload').click()") + '</div><details><summary>Personalizar o reiniciar</summary><label class="field">Banco<input id="bankName" maxlength="36" value="' + esc(s.name) + '"></label><label class="field">Director<input id="director" maxlength="30" value="' + esc(s.ceo) + '"></label>' + btn('Guardar nombres', 'renameBank()') + ' ' + btn('Nueva partida', 'resetGame()', 'danger') + '</details><details><summary>Cómo jugar</summary><p>Dirigís un banco hondureño ficticio. Alcanzá L 200 millones de patrimonio al cierre de 10 años. El horizonte total es de 20 años. El gráfico inicial incluye el historial simulado anterior a tu mandato.</p><p>El tiempo solo avanza cuando lo decidís. Cada mes tiene 30 días. Los intereses, la mora y los balances se liquidan al cierre mensual. Los rivales y mercados son simulados. Las reglas de supervisión son propias del juego.</p><p>Revisá créditos, ajustá precios y conservá liquidez antes de avanzar. Las solicitudes vencen tras dos cierres.</p></details><p id="error" class="down"></p>');
+  modal('Mi partida', line('Banco', esc(s.name)) + line('Tiempo gestionado', s.t + ' meses') + empty('El juego se guarda en este navegador. Exportá una copia para continuar en otro dispositivo.') + '<div class="row">' + btn('Exportar partida', 'downloadSave()', 'primary') + btn('Importar', "$('upload').click()") + '</div><details><summary>Personalizar o reiniciar</summary><label class="field">Banco<input id="bankName" maxlength="36" value="' + esc(s.name) + '"></label><label class="field">Director<input id="director" maxlength="30" value="' + esc(s.ceo) + '"></label>' + btn('Guardar nombres', 'renameBank()') + ' ' + btn('Nueva partida', 'resetGame()', 'danger') + '</details><details><summary>Cómo jugar</summary><p>Dirigís un banco hondureño ficticio. Alcanzá ' + money(200000000) + ' de patrimonio al cierre de 10 años. El horizonte total es de 20 años. El gráfico inicial incluye el historial simulado anterior a tu mandato.</p><p>El tiempo solo avanza cuando lo decidís. Cada mes tiene 30 días. Los intereses, la mora y los balances se liquidan al cierre mensual. Los rivales y mercados son simulados. Las reglas de supervisión son propias del juego.</p><p>Revisá créditos, ajustá precios y conservá liquidez antes de avanzar. Las solicitudes vencen tras dos cierres.</p></details><p id="error" class="down"></p>');
 }
 function renameBank() {
   s.name = $('bankName').value.trim() || s.name;
@@ -926,6 +1140,12 @@ function valid(o) {
   const numeric = n => typeof n === 'number' && Number.isFinite(n);
   const matches = (a, b) => Object.keys(b).every(k => Array.isArray(b[k]) ? Array.isArray(a[k]) : typeof a[k] === typeof b[k] && (typeof b[k] !== 'number' || numeric(a[k])));
   const hasFields = (a, keys) => a.every(x => x && keys.every(k => numeric(x[k])));
+  if(o.agents!==undefined){
+    if(!Array.isArray(o.agents)||o.agents.length!==3||!hasFields(o.agents,['min','max','dti','use','late','score','term','type'])||o.agents.some(a=>typeof a.on!=='boolean'||Object.keys(a).length!==9))return false;
+    if(!numeric(o.fx)||o.fx<=0||!numeric(o.carry)||!Number.isInteger(o.serial)||!o.news||!numeric(o.news.forecast)||![o.news.i,o.news.h,o.news.m].every(Number.isInteger)||!issuers[o.news.i]||!headlines[o.news.h]||!macroNews[o.news.m])return false;
+    if(!o.track||!o.gaps||!['lr','dr'].every(k=>Array.isArray(o.gaps[k])&&o.gaps[k].length===o[k].length&&o.gaps[k].every(numeric)))return false;
+    if(!Array.isArray(o.audit)||!hasFields([...o.pending,...o.audit],['folio','amount','original','duration','initialRate','asOf','rate','term','type']))return false;
+  }
   return o && o.version === 4 && matches(o, initial()) && o.t >= 0 && o.t <= 240 && Number.isInteger(o.t) && o.day >= 1 && o.day <= 30 && Number.isInteger(o.day) && o.history.length === o.t + 24 && o.history.every(a => Array.isArray(a) && a.length === 5 && a.every(numeric)) && o.stock.length === 10 && o.stock.every((x, i) => matches(x, initial().stock[i]) && x.name === issuers[i]) && o.dep.length === 3 && o.dr.length === 3 && o.lr.length === 5 && [...o.dr, ...o.lr, ...o.dep, ...o.branches, ...o.alliances].every(numeric) && o.staff.length === 4 && o.staff.every(v => typeof v === 'boolean') && hasFields([...o.loans, ...o.pending], ['amount', 'rate', 'term', 'type', 'score']) && hasFields([...o.debts, ...o.bonds], ['amount', 'rate', 'term']) && o.reports.length === o.t && hasFields(o.reports, ['net', 'interest', 'fees', 'other', 'paid', 'loss', 'operating', 'expense', 'bonus', 'div', 'income', 'gain', 'end']) && o.reports.every(x => typeof x.date === 'string' && /^[A-Za-z]{3} [0-9]{4}$/.test(x.date));
 }
 $('upload').onchange = async e => {
@@ -953,9 +1173,10 @@ $('upload').onchange = async e => {
 };
 const screens = [dashboard, inbox, reports, loans, depositPage, network, treasury, exchange, finance, banks, team, reputation, regulator, profile, ranking, board];
 function render() {
+  migrate();
   let time = $('time')?.selectedIndex ?? 2;
   $('sidebar').innerHTML = '<div class="brand"><svg viewBox="0 0 36 36"><path fill="#e3b974" d="M1 6h8l10 23-4 6zM12 6h8l4 10-4 9zM23 6l12-5-9 13z"/></svg><div>Valle<small>BANCA PRIVADA</small></div></div><nav>' + nav.map(([section, title, ic], i) => (section ? '<label>' + section.toUpperCase() + '</label>' : '') + btn(icon(ic) + title + (i === 3 && s.pending.length ? '<i>' + s.pending.length + '</i>' : ''), 'openPage(' + i + ')', i === page ? 'on' : '')).join('') + '</nav>' + btn(icon('save') + 'Mi partida', 'settings()', 'sidefoot');
-  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + '</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row"><select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => '<span>' + codes[i] + ' <strong>' + num(x.price, 2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + btn('Gestionar partida', 'settings()') + '</div>' : '') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
+  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + '</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => '<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + btn('Gestionar partida', 'settings()') + '</div>' : '') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
   document.querySelectorAll('button.menu').forEach(el => el.setAttribute('aria-label', 'Menú'));
   document.querySelector('header .quiet').setAttribute('aria-label', 'Bandeja');
   save();
