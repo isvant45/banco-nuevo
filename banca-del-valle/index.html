@@ -179,7 +179,7 @@ input[type=range]{accent-color:#10826f}
 .pane h3{margin-top:16px}
 @media(max-width:850px){.roster input{min-width:145px}}
 @media(prefers-reduced-motion:no-preference){.ticker{scroll-behavior:smooth}}
-</style></head>
+#ruleForm input:disabled{background:#edf1f5;color:#7a8594}#rejectPreview{overflow-wrap:anywhere}#ruleForm summary{margin-bottom:10px}</style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json" hidden>
 <script>
 'use strict';
@@ -437,6 +437,8 @@ function newRound(){
  }
 }
 function upgrade(){
+ s.rejectRules??={mora:0,days:30,mode:0,low:600,high:650};
+ s.rejections??=[];
  if(s.stock.length===10)s.stock.push(...initial().stock.slice(10));
  let n=s.network;
  if(n.chats.length===8){
@@ -518,11 +520,63 @@ function issues(x,a){
  if(s.cash-x.amount<sum(s.dep)*.18||capital()<.105*(credit()+x.amount+stocks()*1.5))out.push('reservas o solvencia');
  return out;
 }
+function rejectionReasons(x,r=s.rejectRules){
+ if(x.type===5)return [];
+ const reasons=[];
+ if(r.mora){
+  const d=dossier(x),days=r.mora===1?d.current:d.worst;
+  if(days>r.days)reasons.push((r.mora===1?'Mora actual':'Mora histórica máxima')+' de '+days+' días, superior a '+r.days);
+ }
+ if(r.mode===1&&x.score<r.low)reasons.push('Puntaje '+x.score+' inferior a '+r.low);
+ if(r.mode===2&&x.score>=r.low&&x.score<=r.high)reasons.push('Puntaje '+x.score+' dentro de '+r.low+'–'+r.high);
+ return reasons;
+}
+function rejectMatch(x){
+ const reasons=rejectionReasons(x);
+ if(!reasons.length)return false;
+ const index=s.pending.indexOf(x);
+ if(index<0)return false;
+ s.pending.splice(index,1);
+ const why=reasons.join(' · ');
+ s.rejections.unshift({month:s.t+(s.day>30?1:0),folio:x.folio,name:x.name,why});
+ log('Rechazo automático · Expediente '+x.folio+' · '+why);
+ return true;
+}
+function readRules(){
+ const mora=value('rejectMora'),mode=value('rejectMode');
+ const r={mora,mode,days:mora?value('rejectDays'):s.rejectRules.days,low:mode?value('rejectLow'):s.rejectRules.low,high:mode===2?value('rejectHigh'):s.rejectRules.high};
+ ensure(mode!==2||r.low<=r.high,'El puntaje inicial debe ser menor o igual al final.');
+ return r;
+}
+function previewRules(){
+ const mode=+$('rejectMode').value;
+ $('rejectDays').disabled=!+$('rejectMora').value;
+ $('rejectLow').disabled=!mode;
+ $('rejectHigh').disabled=mode!==2;
+ $('lowLabel').textContent=mode===1?'Menor que':'Desde';
+ try{
+  const r=readRules(),matches=s.pending.filter(x=>rejectionReasons(x,r).length);
+  $('rejectPreview').innerHTML=matches.length?pill(matches.length+' por rechazar','danger')+' '+matches.map(x=>esc(x.name)+' (#'+x.folio+')').join(', '):'Ninguna solicitud pendiente coincide.';
+ }catch(e){$('rejectPreview').textContent=e.message}
+}
+function rejectionPanel(){
+ const r=s.rejectRules,active=r.mode||r.mora;
+ return card('<div class="spread">Rechazo automático '+pill(active?'Activo':'Desactivado',active?'warn':'')+'</div>',
+ '<details id="ruleForm" oninput="previewRules()" onchange="previewRules()"><summary>Configurar mora y puntaje</summary>'+
+ empty('Se rechaza si se cumple cualquiera de las reglas activas, antes de evaluar las aprobaciones de los agentes. Educación queda excluida.')+
+ group([select('Atrasos','rejectMora',['Desactivado','Mora actual','Mayor mora histórica'],r.mora),field('Más de estos días','rejectDays',r.days,0,90)])+
+ group([select('Puntaje','rejectMode',['Desactivado','Menor que','Dentro del rango inclusivo'],r.mode),field('<span id="lowLabel">Desde</span>','rejectLow',r.low,300,850),field('Hasta','rejectHigh',r.high,300,850)],'trio')+
+ '<p id="rejectPreview" aria-live="polite"></p><div class="row">'+action('Guardar para nuevas solicitudes','saveReject')+action('Guardar y rechazar coincidencias','applyReject',0,'')+'</div></details>'+
+ (s.rejections.length?'<details><summary>Rechazos automáticos · '+s.rejections.length+'</summary>'+table(['Mes','Expediente','Titular','Motivo'],s.rejections.map(x=>[date(x.month),x.folio,esc(x.name),esc(x.why)]))+'</details>':''),'section');
+}
+
 function reason(x){
+ const causes=rejectionReasons(x);
+ if(causes.length)return 'Coincide con las reglas de rechazo · '+causes.join(' · ');
  return s.agents.map((a,i)=>a.on?officers[i]+' · '+(issues(x,a).join(', ')||'cumple'):'').filter(Boolean).join(' / ')||'Revisión manual. Los agentes están desactivados.';
 }
 function autoReview(x){
- if(x.type===5)return;
+ if(x.type===5||rejectMatch(x))return;
  let i=s.agents.findIndex(a=>a.on&&!issues(x,a).length);
  if(i<0)return;
  approve(x,officers[i]);log(officers[i]+' aprobó el expediente '+x.folio+' por '+native(x.amount));
@@ -1138,7 +1192,7 @@ function reports() {
   }).map(([k, v]) => line(k, cash(v))).join('') : empty('Disponible con el primer cierre mensual.'))]) + card('Cierres mensuales', table(['Mes', 'Intereses netos', 'Comisiones', 'Pérdidas', 'Utilidad', 'Capital final'], s.reports.map(x => [x.date, money(x.interest - x.paid), money(x.fees), money(x.loss), money(x.net), money(x.end)])));
 }
 function loans() {
-  return requests()+group([agentsPanel(),ratePanel('lr')])+card('Historial de aprobaciones',s.audit.length?table(['Expediente','Titular','Aprobó','Desembolso','Detalle'],s.audit.map((x,i)=>[x.folio,esc(x.name),esc(x.by),cash(x.amount),btn('Expediente','auditView('+i+')')])):empty('Sin decisiones todavía.'),'section') + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), productName(x), money(x.amount), pct(x.rate), x.term])));
+  return rejectionPanel()+requests()+group([agentsPanel(),ratePanel('lr')])+card('Historial de aprobaciones',s.audit.length?table(['Expediente','Titular','Aprobó','Desembolso','Detalle'],s.audit.map((x,i)=>[x.folio,esc(x.name),esc(x.by),cash(x.amount),btn('Expediente','auditView('+i+')')])):empty('Sin decisiones todavía.'),'section') + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), productName(x), money(x.amount), pct(x.rate), x.term])));
 }
 
 function depositPage() {
@@ -1274,13 +1328,21 @@ function act(kind, i = 0) {
         s.pending.splice(i, 1);
         message = 'Solicitud rechazada.';
         break;
+      case 'saveReject':
+      case 'applyReject': {
+        s.rejectRules=readRules();
+        const count=s.pending.length;
+        if(kind==='applyReject')[...s.pending].forEach(rejectMatch);
+        message=kind==='applyReject'?'Reglas guardadas · Rechazadas · '+(count-s.pending.length):'Reglas guardadas para nuevas solicitudes.';
+        break;
+      }
       case 'policy':
       case 'review':
         policies();
         if(kind==='review'){
-          let n=s.pending.length;
+          let n=s.audit.length,denied=s.rejections.length;
           [...s.pending].forEach(autoReview);
-          message='Aprobadas · '+(n-s.pending.length)+' · Pendientes · '+s.pending.length;
+          message='Aprobadas · '+(s.audit.length-n)+' · Rechazadas · '+(s.rejections.length-denied)+' · Pendientes · '+s.pending.length;
         }
 
 
@@ -1528,6 +1590,11 @@ function valid(o) {
   if (![...o.pending, ...o.loans, ...o.debts, ...o.bonds].every(x => x && typeof x.name === 'string' && Number.isInteger(x.term) && x.term > 0 && x.amount > 0)) return false;
   if (!Number.isInteger(o.offer) || o.offer < 0 || o.offer >= ROOM || !Number.isInteger(o.level) || o.level < 1 || o.level > 5) return false;
   if (![...o.pending, ...o.loans].every(x => Number.isInteger(x.type) && x.type >= 0 && x.type <= 5)) return false;
+  if(o.rejectRules!==undefined){
+    const r=o.rejectRules;
+    if(!r||![0,1,2].includes(r.mora)||![0,1,2].includes(r.mode)||!Number.isInteger(r.days)||r.days<0||r.days>90||![r.low,r.high].every(v=>Number.isInteger(v)&&v>=300&&v<=850)||r.mode===2&&r.low>r.high)return false;
+  }
+  if(o.rejections!==undefined&&(!Array.isArray(o.rejections)||!o.rejections.every(x=>x&&Number.isInteger(x.month)&&Number.isInteger(x.folio)&&typeof x.name==='string'&&typeof x.why==='string')))return false;
   const numeric = n => typeof n === 'number' && Number.isFinite(n);
   const matches = (a, b) => Object.keys(b).every(k => Array.isArray(b[k]) ? Array.isArray(a[k]) : typeof a[k] === typeof b[k] && (typeof b[k] !== 'number' || numeric(a[k])));
   const hasFields = (a, keys) => a.every(x => x && keys.every(k => numeric(x[k])));
@@ -1576,6 +1643,7 @@ function render() {
    const roster=document.querySelector('.roster'),current=roster.querySelector('.primary');
    if(current)roster.scrollTop=current.offsetTop-roster.offsetTop-95;
   }
+  if(page===3)previewRules();
   if(page===7){$('searchStock').oninput=stockFilter;$('sector').onchange=stockFilter}
 
   if(page===17&&contestTab===0)for(let c of s.network.calls){
