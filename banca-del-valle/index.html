@@ -179,7 +179,18 @@ input[type=range]{accent-color:#10826f}
 .pane h3{margin-top:16px}
 @media(max-width:850px){.roster input{min-width:145px}}
 @media(prefers-reduced-motion:no-preference){.ticker{scroll-behavior:smooth}}
-#ruleForm input:disabled{background:#edf1f5;color:#7a8594}#rejectPreview{overflow-wrap:anywhere}#ruleForm summary{margin-bottom:10px}</style></head>
+#ruleForm input:disabled{background:#edf1f5;color:#7a8594}#rejectPreview{overflow-wrap:anywhere}#ruleForm summary{margin-bottom:10px}
+dialog:has(.ccForm){max-width:min(800px,96vw);max-height:91dvh;overflow:auto}
+.ccForm h3{border-top:1px solid #dce5ec;padding-top:14px;margin-bottom:12px}
+.ccForm .field{margin:0}.ccForm p{font-size:13px}
+.ccSave{position:sticky;bottom:-24px;background:white;padding:14px 0;border-top:1px solid #dce5ec}.ccSave span{max-width:60%}
+.ccFace{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;color:white;min-height:168px;padding:19px;border-radius:15px;margin:4px 0 16px;background:linear-gradient(120deg,#102856,#265ba3);box-shadow:0 9px 16px #072b471c;transition:transform .25s ease}
+.ccFace:after,.ccFace:before{position:absolute;content:"";width:255px;height:255px;right:-75px;top:22px;border-radius:50%;border:1px solid #ffffff60;box-shadow:0 0 0 15px #ffffff0c,0 0 0 30px #ffffff10,0 0 0 45px #ffffff0c;z-index:-1}
+.ccFace:after{right:-95px;top:-156px}.ccFace small{color:inherit}.ccFace .spread{font-size:13px;overflow-wrap:anywhere}
+.ccFace strong{font-size:18px}.ccChip{width:39px;height:29px;border-radius:6px;background:linear-gradient(110deg,#c49b53,#fff2c6,#c69848);border:1px solid #a47a3b}
+.theme1{background:linear-gradient(120deg,#694617,#ab7522,#785113)}.theme2{background:linear-gradient(120deg,#2c4755,#58818b,#26384b)}.theme3{background:linear-gradient(120deg,#090f18,#36303f,#17151c)}
+@media(prefers-reduced-motion:no-preference){.ccFace:hover{transform:translateY(-3px) rotate(-1deg)}}
+</style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json" hidden>
 <script>
 'use strict';
@@ -210,7 +221,7 @@ const paths = {
 function icon(name) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + paths[name] + '"/></svg>';
 }
-const nav = [['Dirección', 'Resumen', 'home'], ['', 'Bandeja', 'mail'], ['', 'Informes', 'file'], ['Operaciones', 'Créditos', 'card'], ['', 'Depósitos', 'wallet'], ['', 'Sucursales', 'store'], ['', 'Tesorería', 'money'], ['Mercados', 'Bolsa', 'trend'], ['', 'Financiamiento', 'bank'], ['', 'Bancos y fusiones', 'globe'], ['Gestión', 'Equipo y sistemas', 'users'], ['', 'Reputación', 'star'], ['', 'Regulador', 'shield'], ['', 'Mi perfil', 'brief'], ['', 'Clasificación', 'flag'], ['', 'Consejo', 'users'],['Red bancaria','Chat de CEO','mail'],['','Licitaciones','file']];
+const nav = [['Dirección', 'Resumen', 'home'], ['', 'Bandeja', 'mail'], ['', 'Informes', 'file'], ['Operaciones', 'Créditos', 'card'], ['', 'Depósitos', 'wallet'], ['', 'Sucursales', 'store'], ['', 'Tesorería', 'money'], ['Mercados', 'Bolsa', 'trend'], ['', 'Financiamiento', 'bank'], ['', 'Bancos y fusiones', 'globe'], ['Gestión', 'Equipo y sistemas', 'users'], ['', 'Reputación', 'star'], ['', 'Regulador', 'shield'], ['', 'Mi perfil', 'brief'], ['', 'Clasificación', 'flag'], ['', 'Consejo', 'users'],['Red bancaria','Chat de CEO','mail'],['','Licitaciones','file'],['','Tarjetas','card']];
 const months = 'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic'.split(' ');
 const products = ['Personal', 'Vehicular', 'Hipotecario', 'Pyme', 'Corporativo'];
 const deposits = ['Cuenta corriente', 'Ahorro', 'Plazo fijo'];
@@ -436,7 +447,199 @@ function newRound(){
   chatLine(id,id,'Te ofrezco '+num(qty)+' acciones de '+x.name+' al '+(100+ask)+' % de la cotización. Podemos negociar hasta el cierre mensual.');
  }
 }
+
+let cardPage=0;
+function basePlan(i=0){
+ const tier=i%4;
+ return {
+  name:['Valle Ruta','Valle Plus','Valle Viajes','Valle Reserva'][tier],
+  tier:['Clásica','Dorada','Platino','Black'][tier],
+  min:[100,1800,4000,7000][tier]*27,max:[2200,4999,9999,30000][tier]*27,
+  fee:[60,110,160,250][tier]*27,waive:[60000,120000,240000,480000][tier],
+  insurance:[25,50,65,75][tier],installments:1,apr:30,
+  usd:1,worth:0.2,cap:[20000,60000,120000,360000][tier],
+  floor:[500,550,600,650][tier],low:[600,660,700,760][tier],high:850,
+  rejectIncome:[5000,12000,24000,40000][tier],from:[8000,20000,35000,60000][tier],to:500000,
+  mode:0
+ };
+}
+function initCards(){
+ if(s.plastic)return;
+ s.plastic={plans:[0,1,2,3].map(basePlan),accounts:[],queue:[],history:[],monthly:[],seq:0};
+ if(!s.ended)cardLeads();
+}
+function creditCardsBalance(){return s.plastic?sum(s.plastic.accounts.map(a=>a.balance)):0}
+const cardNames=['Alicia Torres','Eduardo Cruz','Raquel Mejía','Benjamín Paz','Fernanda Lima','Kevin Flores','Gabriel Martínez','Patricia Díaz','Rodrigo Suazo','Paola Reyes','Elisa Peña','Daniel Lara','Tania Rivera','Alfredo Romero','Greta López','Natalia Ríos'];
+function cardRecord(x,event){
+ const lib=s.plastic;
+ lib.history.unshift({t:s.t,id:x.id,name:x.name,event});
+ if(lib.history.length>500)lib.history.length=500;
+}
+function cardDecision(x,p){
+ let reasons=[];
+ if(x.score<p.floor)reasons.push('puntaje bajo');
+ if(x.gross<p.rejectIncome)reasons.push('ingreso bruto insuficiente');
+ if(reasons.length)return 'Rechazo · '+reasons.join(' y ');
+ return x.score>=p.low&&x.score<=p.high&&x.gross>=p.from&&x.gross<=p.to?'Elegible':'Revisión manual';
+}
+function suggested(x,p){return clamp(Math.round(x.gross*(.6+(x.score-300)/350)),p.min,p.max)}
+function issueCard(x,limit){
+ const lib=s.plastic,p=lib.plans[x.plan];
+ ensure(!cardDecision(x,p).startsWith('Rechazo'),'La solicitud está por debajo de los mínimos.');
+ ensure(limit>=p.min&&limit<=p.max,'Revisá el límite.');
+ lib.accounts.unshift({...x,limit,age:0,balance:0,points:0,annual:0,spent:0,carryUSD:0,remaining:0,due:0,renewal:'Primer año gratis',lastSpend:0});
+ cardRecord(x,'Emitida · '+p.name);
+ lib.queue.splice(lib.queue.indexOf(x),1);
+}
+function reviewCards(plan=-1){
+ const lib=s.plastic;
+ for(const x of [...lib.queue]){
+  if(plan!==-1&&x.plan!==plan)continue;
+  const p=lib.plans[x.plan],decision=cardDecision(x,p);
+  if(decision.startsWith('Rechazo')){
+   cardRecord(x,decision+' · '+p.name+' · '+x.score+' pts · '+native(x.gross));
+   lib.queue.splice(lib.queue.indexOf(x),1);
+  }else if(p.mode===1&&decision==='Elegible')issueCard(x,suggested(x,p));
+ }
+}
+function cardLeads(plan=-1){
+ const lib=s.plastic;
+ lib.queue=lib.queue.filter(x=>s.t-x.t<2);
+ lib.plans.forEach((p,i)=>{
+  if((plan!==-1&&plan!==i)||p.mode===2)return;
+  const id=++lib.seq;
+  lib.queue.push({id,t:s.t,plan:i,name:cardNames[(id-1)%cardNames.length],score:id<=4?[685,710,745,810][i]:Math.floor(rand(480+i%4*42,851)),gross:id<=4?[14500,24500,48000,86000][i]:Math.floor(rand(55,320+i%4*300))*100});
+ });
+ reviewCards(plan);
+}
+function cardRenewal(a,p){
+ const free=a.spent>p.waive;
+ a.due=free?0:p.fee;a.remaining=a.due?p.installments:0;
+ a.renewal='Año '+(1+a.age/12)+' · '+(free?'Exonerada':p.fee?'Membresía aplicada':'Sin costo');
+ cardRecord(a,a.renewal+' · Consumo '+native(a.spent)+' · '+native(a.due));
+ a.spent=0;a.annual=0;
+}
+function chargeMembership(a){
+ if(!a.remaining)return 0;
+ const part=a.remaining===1?a.due:round2(a.due/a.remaining);
+ a.due=round2(a.due-part);a.remaining--;return part;
+}
+function cardPoints(a,p,spend){
+ const available=a.carryUSD+spend/s.fx;
+ const count=Math.floor(available/p.usd+1e-9);
+ const earned=Math.min(count,Math.max(0,p.cap-a.annual));
+ a.carryUSD=Math.max(0,available-count*p.usd);
+ a.points+=earned;a.annual+=earned;return earned;
+}
+function cardClose(){
+ const lib=s.plastic;
+ const m={t:s.t,spend:0,paid:0,fees:0,insurance:0,interest:0,rewards:0,earned:0,waived:0};
+ let headroom=capital()/.105-credit()-stocks()*1.5;
+ for(const a of lib.accounts){
+  const p=lib.plans[a.plan];
+  if(a.age>0&&a.age%12===0){
+   if(a.spent>p.waive)m.waived++;
+   cardRenewal(a,p);
+  }
+  const start=a.balance;
+  const principal=Math.min(start,round2(start*(Math.random()<.4?1:rand(.15,.8))));
+  a.balance=round2(start-principal);
+  m.paid+=principal;s.cash+=principal;
+  m.interest+=round2(a.balance*p.apr/1200);
+  const spend=Math.floor(Math.max(0,Math.min(a.limit-a.balance,a.gross*rand(.08,.65),s.cash-sum(s.dep)*.18,headroom+principal)));
+  headroom+=principal-spend;
+  a.lastSpend=spend;a.spent+=spend;a.balance+=spend;s.cash-=spend;m.spend+=spend;
+  m.fees+=chargeMembership(a);m.insurance+=p.insurance;
+  m.earned+=cardPoints(a,p,spend);
+  if(a.points>=500&&Math.random()<.3){
+   const redeem=Math.floor(a.points/500)*500;
+   a.points-=redeem;m.rewards+=round2(redeem*p.worth);
+  }
+  a.age++;
+ }
+ lib.monthly.unshift(m);
+ return m;
+}
+function cardForm(i){
+ const p=s.plastic.plans[i]||basePlan(),newPlan=i===s.plastic.plans.length;
+ const textInput=(label,k)=>'<label class="field">'+label+'<input maxlength="32" id="cc'+k+'" value="'+esc(p[k])+'"></label>';
+ const f=(title,k,min=0,max=1e8,step=1)=>field(title,'cc'+k,p[k],min,max,step);
+ modal(newPlan?'Crear tarjeta':'Editar tarjeta','<div class="ccForm">'+
+ group([textInput('Nombre','name'),textInput('Categoría','tier')])+
+ group([f('Límite desde (L)','min',1),f('Límite hasta (L)','max',1),f('Interés anual (%)','apr',0,100,.01)],'trio')+
+ '<h3>Seguro y membresía</h3>'+group([f('Seguro mensual (L)','insurance'),f('Membresía anual (L)','fee'),f('Cuotas de la membresía','installments',1,12),f('Exonerar si supera (L) en 12 meses','waive')])+
+ empty('Primer año gratis. Al iniciar cada año siguiente se compara el consumo del año anterior con el umbral. El seguro se transfiere a la aseguradora.')+
+ '<h3>Plan de lealtad</h3>'+group([f('US$ de compra por punto','usd',.01,10000,.01),f('Lempiras por punto','worth',0,1000,.01),f('Tope de puntos por año','cap',0,1e7)],'trio')+
+ '<p id="rewardExample"></p><h3>Política de emisión</h3>'+
+ select('Modo','ccmode',['Revisión manual','Aprobar automáticamente dentro de ambos rangos','Pausar nuevas solicitudes'],p.mode)+
+ group([f('Rechazar puntaje menor a','floor',300,850),f('Puntaje desde','low',300,850),f('Puntaje hasta','high',300,850)],'trio')+
+ group([f('Rechazar ingreso menor a (L)','rejectIncome'),f('Ingreso bruto desde (L)','from'),f('Ingreso bruto hasta (L)','to')],'trio')+
+ empty('El ingreso es mensual. Basta quedar por debajo de un mínimo de rechazo. Fuera de los rangos de aprobación, los demás casos pasan a revisión manual. Al guardar se evalúan también las solicitudes pendientes del producto.')+
+ empty('Los límites ya emitidos se conservan. Los nuevos precios y puntos se aplican al siguiente cierre sin cambiar cuotas de membresía ya programadas.')+
+ '<div class="spread ccSave"><span id="error"></span>'+action('Guardar tarjeta','planSave',i)+'</div></div>');
+ const sample=()=>{
+  const pts=Math.min(Math.floor(100/+$('ccusd').value),+$('cccap').value);
+  $('rewardExample').textContent=$('ccusd').valueAsNumber>0?'Por US$ 100 se acumulan '+num(pts)+' puntos, equivalentes a L '+num(pts*+$('ccworth').value,2)+'.':'Indicá el consumo necesario por punto.';
+ };
+ for(const k of ['usd','worth','cap'])$('cc'+k).oninput=sample;
+ sample();$('box').scrollTop=0;
+}
+function saveCardPlan(i){
+ const lib=s.plastic,p=basePlan(),fresh=!lib.plans[i];
+ for(const k of Object.keys(p))p[k]=['name','tier'].includes(k)?$('cc'+k).value.trim():value('cc'+k);
+ ensure(p.name&&p.tier,'Completá nombre y categoría.');
+ ensure(p.min<=p.max,'El límite inicial supera al final.');
+ ensure(p.floor<=p.low&&p.low<=p.high,'Revisá el orden de los tres puntajes.');
+ ensure(p.rejectIncome<=p.from&&p.from<=p.to,'Revisá el orden de los tres ingresos.');
+ lib.plans[i]=p;
+ if(fresh)cardLeads(i);else reviewCards(i);
+}
+
+
+function cardApplicant(i){
+ const x=s.plastic.queue[i],p=s.plastic.plans[x.plan];
+ modal('Solicitud de tarjeta',line(esc(x.name),esc(p.name))+line('Puntaje',x.score+' / 850')+line('Ingreso bruto mensual',cash(x.gross))+line('Evaluación',cardDecision(x,p))+line('Límites',cash(p.min)+' – '+cash(p.max))+field('Límite autorizado (L)','ccLimit',suggested(x,p),p.min,p.max)+'<p id="error"></p><div class="row">'+action('Emitir','ccIssue',i)+action('Rechazar','ccDeny',i,'')+'</div>');
+}
+function cardDetail(i){
+ const x=s.plastic.accounts[i],p=s.plastic.plans[x.plan];
+ modal(esc(x.name)+' · '+esc(p.name),line('Límite',cash(x.limit))+line('Saldo financiado',cash(x.balance,2))+line('Disponible',cash(x.limit-x.balance,2))+line('Último consumo mensual',cash(x.lastSpend))+line('Seguro mensual',cash(p.insurance))+
+ line('Membresía',esc(x.renewal))+line('Membresía pendiente',cash(x.due,2))+line('Ciclo actual',((x.age-1+12)%12+1)*(x.age?1:0)+' de 12 meses')+
+ line('Consumo acumulado',cash(x.spent))+line('Umbral de exoneración',cash(p.waive))+'<progress max="'+(p.waive+1)+'" value="'+x.spent+'"></progress>'+
+ line('Próxima revisión',date(s.t+(x.age?((12-x.age%12)%12):12)))+
+ line('Puntos del año',num(x.annual)+' / '+num(p.cap))+line('Puntos disponibles',num(x.points))+line('Valor de canje',cash(x.points*p.worth,2))+
+ empty('Al cancelar, el titular liquida el saldo y las cuotas de membresía pendientes. El banco paga los puntos restantes. Se detienen los cargos futuros.')+'<p id="error"></p>'+action('Liquidar y cancelar','ccCancel',i,'danger'));
+}
+function designCard(p,i){
+ return card('<div class="spread">'+pill(['Manual','Automática','Pausada'][p.mode])+btn('Editar','cardForm('+i+')')+'</div>',
+ '<div class="ccFace theme'+i%4+'"><div class="spread"><strong>'+esc(p.name)+'</strong><small>'+esc(p.tier)+'</small></div><div class="ccChip"></div><div class="spread">•••• &nbsp; •••• &nbsp; •••• &nbsp; '+String(i+1).padStart(4,'0')+'<b>VALLE</b></div></div>'+
+ line('Límite',money(p.min)+' – '+money(p.max))+line('Seguro mensual',cash(p.insurance))+line('Membresía desde año 2',cash(p.fee)+' · '+p.installments+' cuota(s)')+
+ line('Exoneración anual','Más de '+money(p.waive))+line('Tasa anual',pct(p.apr))+line('Un punto por','US$ '+num(p.usd,2))+line('Valor por punto','L '+num(p.worth,2))+line('Puntaje',p.low+' – '+p.high)+line('Ingreso bruto mensual',money(p.from)+' – '+money(p.to))+line('Emitidas',s.plastic.accounts.filter(x=>x.plan===i).length));
+}
+function cardsPage(){
+ const l=s.plastic,plan=x=>l.plans[x.plan],m=l.monthly[0];
+ const header=card('Tarjetas de crédito y lealtad','<div class="row">'+['Productos','Solicitudes · '+l.queue.length,'Emitidas · '+l.accounts.length,'Resultados','Historial'].map((t,i)=>btn(t,'cardPage='+i+';render()',cardPage===i?'primary':'')).join('')+'</div>','section');
+ if(!cardPage)return header+'<div class="spread section">'+empty('Personalizá los productos o creá una nueva categoría.')+btn('＋ Crear tarjeta','cardForm('+l.plans.length+')','primary',!!s.ended)+'</div>'+group(l.plans.map(designCard),'calls');
+ if(cardPage===1)return header+card('Solicitudes por evaluar',empty('Las solicitudes vencen después de dos cierres. Los rechazos automáticos aparecen en Historial.')+(l.queue.length?table(['Titular','Producto','Puntaje','Ingreso bruto mensual','Límite sugerido','Estado','Acción'],l.queue.map((x,i)=>[esc(x.name),esc(plan(x).name),x.score,cash(x.gross),cash(suggested(x,plan(x))),cardDecision(x,plan(x)),btn('Evaluar','cardApplicant('+i+')')])):empty('No hay solicitudes pendientes.')));
+ if(cardPage===2)return header+card('Tarjetas activas',line('Saldo financiado',cash(creditCardsBalance()))+line('Puntos por canjear',num(sum(l.accounts.map(a=>a.points))))+
+ (l.accounts.length?table(['Titular','Producto','Límite','Saldo','Consumo anual','Puntos','Membresía','Acción'],l.accounts.map((a,i)=>[esc(a.name),esc(plan(a).name),money(a.limit),money(a.balance),money(a.spent),num(a.points),esc(a.renewal),btn('Ver tarjeta','cardDetail('+i+')')])):empty('Emití una tarjeta desde Solicitudes.')));
+ if(cardPage===3)return header+card('Cierres de tarjetas',empty('Las compras y pagos se simulan cada mes. Se acumulan puntos al tipo de cambio del cierre y se canjean automáticamente en bloques de 500. El seguro se cobra por cuenta de la aseguradora.')+
+ (m?table(['Mes','Compras','Capital pagado','Intereses','Membresías','Exoneradas','Seguros','Puntos ganados','Canjes','Margen'],l.monthly.map(a=>[date(a.t),money(a.spend),money(a.paid),cash(a.interest),cash(a.fees),a.waived,cash(a.insurance),num(a.earned),cash(a.rewards),cash(a.interest+a.fees-a.rewards)])):empty('Disponible en el próximo cierre.')));
+ return header+card('Últimos 500 movimientos',l.history.length?table(['Mes','Solicitud','Titular','Movimiento'],l.history.map(h=>[date(h.t),h.id,esc(h.name),displayLog(h.event)])):empty('Todavía no hay movimientos.'));
+}
+function validCards(l){
+ if(l===undefined)return true;
+ if(!l||!['plans','queue','accounts','monthly','history'].every(k=>Array.isArray(l[k]))||!Number.isInteger(l.seq))return false;
+ const numbers=(x,keys)=>x&&keys.every(k=>Number.isFinite(x[k])&&x[k]>=0);
+ return l.plans.every(p=>numbers(p,Object.keys(basePlan()).slice(2))&&typeof p.name==='string'&&typeof p.tier==='string'&&p.usd>0&&p.min<=p.max&&p.installments>=1&&p.installments<=12&&[0,1,2].includes(p.mode))&&
+ [...l.accounts,...l.queue].every(x=>numbers(x,['plan','id','score','gross','t'])&&l.plans[x.plan]&&typeof x.name==='string')&&
+ l.accounts.every(a=>numbers(a,['limit','balance','age','spent','annual','points','carryUSD','due','remaining','lastSpend'])&&typeof a.renewal==='string')&&
+ l.history.every(h=>numbers(h,['id','t'])&&typeof h.name==='string'&&typeof h.event==='string')&&
+ l.monthly.every(m=>numbers(m,['t','fees','spend','paid','insurance','interest','rewards','earned','waived']));
+}
+
+
 function upgrade(){
+ initCards();
  s.rejectRules??={mora:0,days:30,mode:0,low:600,high:650};
  s.rejections??=[];
  if(s.stock.length===10)s.stock.push(...initial().stock.slice(10));
@@ -850,7 +1053,7 @@ function initial() {
   return s;
 }
 let s = initial();
-const credit = () => sum(s.loans.map(x => x.amount)),
+const credit = () => sum(s.loans.map(x => x.amount))+creditCardsBalance(),
   debt = () => sum(s.debts.map(x => x.amount)),
   bonds = () => sum(s.bonds.map(x => x.amount)),
   stocks = () => sum(s.stock.map(x => x.held * x.price));
@@ -955,7 +1158,10 @@ function closeMonth() {
     paid = 0,
     opening = s.cash;
   let rivalCount = s.stock.filter(x => x.owned).length;
-  s.cash += fees;
+  const monthlyCards=cardClose();
+  fees+=monthlyCards.fees;
+  interest+=monthlyCards.interest;
+  s.cash+=fees+monthlyCards.interest;
   for (let x of s.loans) {
     let risk=riskOf(x);
     if (!x.seed && Math.random() < risk) {
@@ -1017,7 +1223,7 @@ function closeMonth() {
 
 
 
-  let operating = contracts.cost + 135000 + s.branches.length * 42000 + s.salary + s.tech * 16500 + s.security * 9000 + sum(s.staff.map((v, i) => v ? [37000, 44000, 35000, 39000][i] : 0));
+  let operating = monthlyCards.rewards + contracts.cost + 135000 + s.branches.length * 42000 + s.salary + s.tech * 16500 + s.security * 9000 + sum(s.staff.map((v, i) => v ? [37000, 44000, 35000, 39000][i] : 0));
   let other = rivalCount * 175000 + s.alliances.length * 15000;
   s.cash += other - operating;
   s.personal += s.salary;
@@ -1076,6 +1282,7 @@ function closeMonth() {
   s.accepted = false;
   s.t++;
   s.day = 1;
+  cardLeads();
   newRound();
   if (s.cash < 0) {
     let emergency = -s.cash + 100000;
@@ -1177,7 +1384,7 @@ function inbox() {
 }
 function reports() {
   let r = s.reports[0];
-  return group([card('Balance general', line('Caja y reservas', cash(s.cash)) + line('Cartera', cash(credit())) + line('Acciones', cash(stocks())) + line('Bonos del Estado', cash(bonds())) + line('Activo total', cash(assets())) + line('Depósitos', cash(sum(s.dep))) + line('Financiamientos', cash(debt())) + line('Patrimonio', cash(capital()))), card('Estado de resultados', r ? '<p>' + r.date + '</p>' + Object.entries({
+  return group([card('Balance general', line('Caja y reservas', cash(s.cash)) + line('Préstamos',cash(credit()-creditCardsBalance()))+line('Tarjetas por cobrar',cash(creditCardsBalance())) + line('Acciones', cash(stocks())) + line('Bonos del Estado', cash(bonds())) + line('Activo total', cash(assets())) + line('Depósitos', cash(sum(s.dep))) + line('Financiamientos', cash(debt())) + line('Patrimonio', cash(capital()))), card('Estado de resultados', r ? '<p>' + r.date + '</p>' + Object.entries({
     Intereses: r.interest,
     Comisiones: r.fees,
     'Convenios y filiales': r.other,
@@ -1265,6 +1472,28 @@ function act(kind, i = 0) {
     let message = 'Cambios guardados.',
       x = ['merge','ally','counter','declineBlock'].includes(kind)?stakeholder(i):s.stock[i];
     switch (kind) {
+      case 'planSave':
+        saveCardPlan(i);
+        message='Tarjeta guardada. Se evaluaron las solicitudes pendientes.';
+        break;
+      case 'ccIssue':
+        issueCard(s.plastic.queue[i],value('ccLimit'));
+        message='Tarjeta emitida.';
+        break;
+      case 'ccDeny':
+        cardRecord(s.plastic.queue[i],'Rechazo manual');
+        s.plastic.queue.splice(i,1);
+        message='Solicitud de tarjeta rechazada.';
+        break;
+      case 'ccCancel': {
+        const a=s.plastic.accounts[i],p=s.plastic.plans[a.plan],reward=round2(a.points*p.worth);
+        if(!confirm('¿Cancelar la tarjeta de '+a.name+'? Se cobrarán '+cash(a.balance+a.due,2)+' y se canjearán '+cash(reward,2)+' en puntos.'))return;
+        s.cash+=a.balance+a.due;s.extra+=a.due;spend(reward);
+        cardRecord(a,'Cancelada · '+p.name+' · Puntos liquidados '+num(a.points));
+        s.plastic.accounts.splice(i,1);
+        message='Tarjeta cancelada.';
+        break;
+      }
       case 'declineBlock':
       case 'counter': {
         let b=openBlocks().find(b=>b.id===i);
@@ -1586,7 +1815,7 @@ function downloadSave() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function valid(o) {
-  if (!o || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
+  if (!o || !validCards(o.plastic) || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
   if (![...o.pending, ...o.loans, ...o.debts, ...o.bonds].every(x => x && typeof x.name === 'string' && Number.isInteger(x.term) && x.term > 0 && x.amount > 0)) return false;
   if (!Number.isInteger(o.offer) || o.offer < 0 || o.offer >= ROOM || !Number.isInteger(o.level) || o.level < 1 || o.level > 5) return false;
   if (![...o.pending, ...o.loans].every(x => Number.isInteger(x.type) && x.type >= 0 && x.type <= 5)) return false;
@@ -1632,11 +1861,11 @@ $('upload').onchange = async e => {
     e.target.value = '';
   }
 };
-const screens = [dashboard, inbox, reports, loans, depositPage, network, treasury, exchange, finance, banks, team, reputation, regulator, profile, ranking, board, chatScreen, tenders];
+const screens = [dashboard, inbox, reports, loans, depositPage, network, treasury, exchange, finance, banks, team, reputation, regulator, profile, ranking, board, chatScreen, tenders, cardsPage];
 function render() {
   migrate();
   let time = $('time')?.selectedIndex ?? 2;
-  $('sidebar').innerHTML = '<div class="brand"><svg viewBox="0 0 36 36"><path fill="#e3b974" d="M1 6h8l10 23-4 6zM12 6h8l4 10-4 9zM23 6l12-5-9 13z"/></svg><div>Valle<small>BANCA PRIVADA</small></div></div><nav>' + nav.map(([section, title, ic], i) => (section ? '<label>' + section.toUpperCase() + '</label>' : '') + btn(icon(ic) + title + (i === 3 && s.pending.length ? '<i>' + s.pending.length + '</i>' : ''), 'openPage(' + i + ')', i === page ? 'on' : '')).join('') + '</nav>' + btn(icon('save') + 'Mi partida', 'settings()', 'sidefoot');
+  $('sidebar').innerHTML = '<div class="brand"><svg viewBox="0 0 36 36"><path fill="#e3b974" d="M1 6h8l10 23-4 6zM12 6h8l4 10-4 9zM23 6l12-5-9 13z"/></svg><div>Valle<small>BANCA PRIVADA</small></div></div><nav>' + [0,1,2,3,18,4,5,6,7,8,9,10,11,12,13,14,15,16,17].map(i=>{const [section,title,ic]=nav[i];return (section ? '<label>' + section.toUpperCase() + '</label>' : '') + btn(icon(ic) + title + (i === 3 && s.pending.length ? '<i>' + s.pending.length + '</i>' : ''), 'openPage(' + i + ')', i === page ? 'on' : '')}).join('') + '</nav>' + btn(icon('save') + 'Mi partida', 'settings()', 'sidefoot');
   $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + '</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => '<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + btn('Gestionar partida', 'settings()') + '</div>' : '') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
   if($('messages')){
    $('messages').scrollTop=$('messages').scrollHeight;
