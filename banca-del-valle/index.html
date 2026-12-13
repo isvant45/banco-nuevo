@@ -190,6 +190,8 @@ dialog:has(.ccForm){max-width:min(800px,96vw);max-height:91dvh;overflow:auto}
 .ccFace strong{font-size:18px}.ccChip{width:39px;height:29px;border-radius:6px;background:linear-gradient(110deg,#c49b53,#fff2c6,#c69848);border:1px solid #a47a3b}
 .theme1{background:linear-gradient(120deg,#694617,#ab7522,#785113)}.theme2{background:linear-gradient(120deg,#2c4755,#58818b,#26384b)}.theme3{background:linear-gradient(120deg,#090f18,#36303f,#17151c)}
 @media(prefers-reduced-motion:no-preference){.ccFace:hover{transform:translateY(-3px) rotate(-1deg)}}
+.section .field{max-width:100%}
+#categoryList{min-width:230px}dialog:has(#firstDeposit),dialog:has(#savName){max-width:min(630px,96vw);max-height:92vh;overflow:auto}
 </style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json" hidden>
 <script>
@@ -276,13 +278,15 @@ const headlines=[
 ];
 const macroNews=['Aumentan las remesas y la oferta de dólares','Sube la factura petrolera y la demanda de dólares','Las exportaciones de café fortalecen al lempira','Caen las reservas de divisas del país'];
 function nextNews(){
- let i=Math.floor(rand(0,issuers.length)), h=Math.floor(rand(0,headlines.length)),m=Math.floor(rand(0,4));
+ const live=s.stock.map((x,k)=>x.absorbed?-1:k).filter(k=>k>=0);
+ let i=live[Math.floor(rand(0,live.length))], h=Math.floor(rand(0,headlines.length)),m=Math.floor(rand(0,4));
  let forecast=round2(clamp(s.fx*(1+(m%2?1:-1)*rand(.001,.008)),10,80));
  return {i,h,m,forecast};
 }
 function moveMarket(){
  const {i,h,m,forecast}=s.news,story=headlines[h],before=stocks(),prior=s.fx;
  s.stock.forEach((x,k)=>{
+   if(x.absorbed){x.change=0;return}
    let old=x.price,delta=k===i?rand(story[1],story[2]):rand(-1.1,1.2);
    x.price=Math.max(.1,round2(old*(1+delta/100)));
    x.change=100*(x.price/old-1);
@@ -368,13 +372,13 @@ function refreshOffer(i){
 const productName=x=>x.type===5?'Educación':products[x.type];
 function admissions(){
  const age=Math.floor(rand(16,51)),amount=Math.floor(rand(10,121))*1000,term=120;
- s.pending.unshift({type:5,folio:++s.serial,name:['Camila Paz','Diego Ruiz','Daniela Ríos','René Ávila','José Lara','Lidia Flores','Ester Cruz','María Valle'][s.t%8],years:age,grades:Array.from({length:3},()=>Math.floor(rand(55,101))),amount,original:amount,term,duration:term,rate:4,initialRate:4,asOf:s.t,age:0});
+ s.pending.unshift({type:5,folio:++s.serial,name:['Camila Paz','Diego Ruiz','Daniela Ríos','René Ávila','José Lara','Lidia Flores','Ester Cruz','María Valle'][s.t%8],years:age,grades:Array.from({length:3},()=>round2(rand(55,100))),amount,original:amount,term,duration:term,rate:4,initialRate:4,asOf:s.t,age:0});
 }
 function educationFile(x){
  let quarter=Math.floor(x.asOf/3);
  return '<div class="ribbon"><div><small>PROGRAMA EDUCATIVO · '+x.years+' AÑOS</small><h2>'+esc(x.name)+'</h2>Expediente '+x.folio+' · '+date(x.asOf)+'</div>'+pill('4 % fijo anual')+'</div><h3>Últimos tres trimestres</h3>'+
  group(x.grades.map((g,i)=>{let t=(quarter-3+i)*3;return '<div class="tile">T'+(1+((quarter-3+i)%4+4)%4)+' · '+(2027+Math.floor(t/12))+'<h2>'+g+' / 100</h2><progress max="100" value="'+g+'"></progress></div>'}),'trio')+
- empty('Programa simulado para estudiantes de 16 a 50 años. Solo se presentan estas tres notas. La decisión es manual.')+
+ line('Promedio de tres trimestres',num(gradeTotal(x)/300,3)+' %')+empty(x.waiting?esc(x.waiting):gradeResult(x)===0?'Revisión manual por promedio.':'Programa de 16 a 50 años. Evaluación por promedio.')+
  line('Costo de los estudios',cash(x.amount*2))+line('Secretaría de Educación · subsidio del 50 %',cash(x.amount))+line('Tu banco · préstamo del 50 %',cash(x.amount));
 }
 function educationPlan(x,n){
@@ -438,6 +442,7 @@ const stakeholder=i=>canSell(i)?s.stock[equityId(i)]:null;
 const integrated=i=>!!stakeholder(i)?.owned;
 function newRound(){
  admissions();
+ s.pending.filter(x=>x.type===5).forEach(educationReview);
  s.blocks=[];
  const available=privateIds.filter(i=>!isEmployer(i)&&!integrated(i)&&stakeholder(i).held<1e6);
  for(let j=0;j<Math.min(4,available.length);j++){
@@ -546,7 +551,7 @@ function cardClose(){
   a.balance=round2(start-principal);
   m.paid+=principal;s.cash+=principal;
   m.interest+=round2(a.balance*p.apr/1200);
-  const spend=Math.floor(Math.max(0,Math.min(a.limit-a.balance,a.gross*rand(.08,.65),s.cash-sum(s.dep)*.18,headroom+principal)));
+  const spend=Math.floor(Math.max(0,Math.min(a.limit-a.balance,a.gross*rand(.08,.65),s.cash-totalDeposits()*.18,headroom+principal)));
   headroom+=principal-spend;
   a.lastSpend=spend;a.spent+=spend;a.balance+=spend;s.cash-=spend;m.spend+=spend;
   m.fees+=chargeMembership(a);m.insurance+=p.insurance;
@@ -638,10 +643,173 @@ function validCards(l){
 }
 
 
+
+let savingsTab=0,categoryFilter=-1;
+const families=['Ahorro','Cheques','Infantil','Juvenil','Programado','Plazo fijo','Preferencial','Remesas','Planilla','Incrementa'];
+function initialCatalog(){
+ const products=['Ahorro clásico','Cheques Valle','Ahorro infantil','Ahorro joven','Ahorro programado','Plazo Valle','Oro','Platino','Élite','Remesas Valle','Planilla Valle'].map((name,i)=>({
+  name,category:[0,1,2,3,4,5,6,6,6,7,8][i],open:[500,1000,100,150,300,10000,15000,50000,100000,0,0][i],
+  minimum:[300,500,50,100,300,10000,10000,25000,75000,0,0][i],rate:[3,1,3.5,3.25,4,5,4.25,4.5,5,3.5,2.75][i],step:0,top:0
+ }));
+ [50000,500000,1000000,1500000,2000000].forEach((v,i)=>products.push({name:'Incrementa · Plan '+(i+1),category:9,open:v,minimum:v,rate:[1.5,2,2.5,2.75,3][i],top:6+.25*i,step:.25}));
+ return products;
+}
+function initRetail(){
+ if(!s.retail)s.retail={plans:initialCatalog(),accounts:[],serial:0};
+ if(!s.edu){
+  s.edu={fund:1e7,grants:0,fees:0,received:1e7,events:[]};
+  if(!s.ended)s.pending.filter(x=>x.type===5).forEach(educationReview);
+ }
+}
+function productBalance(){return s.retail?sum(s.retail.accounts.map(a=>a.balance)):0}
+function totalDeposits(){return sum(s.dep)+productBalance()}
+function nextSaver(){
+ const n=s.retail.serial;
+ return {name:cardNames[n%cardNames.length],gross:24000+(n*7900)%83000,score:780-(n*13)%225};
+}
+function accountEditor(i){
+ const p=s.retail.plans[i]||{name:'',category:Math.max(0,categoryFilter),open:500,minimum:300,rate:3,step:.25,top:7};
+ modal(s.retail.plans[i]?'Editar producto':'Crear producto',
+ '<label class="field">Nombre<input id="savName" maxlength="40" value="'+esc(p.name)+'"></label>'+
+ select('Categoría','savType',families,p.category)+group([field('Mínimo de apertura (L)','savOpen',p.open),field('Saldo mínimo mensual (L)','savMin',p.minimum)])+
+ field('Tasa anual inicial (%)','savRate',p.rate,0,25,.01)+
+ '<div id="savExtra">'+group([field('Aumento mensual en puntos','savStep',p.step||.25,.01,25,.01),field('Tasa anual máxima (%)','savTop',p.top||7,0,25,.01)])+'</div>'+
+ empty('Los cambios se aplican a nuevas aperturas. Las cuentas abiertas conservan sus condiciones.')+'<p id="error"></p>'+action('Guardar producto','saveDeposit',i));
+ $('savType').onchange=()=>$('savExtra').hidden=+$('savType').value!==9;
+ $('savType').onchange();
+}
+function saveDeposit(i){
+ const p={name:$('savName').value.trim(),category:value('savType'),open:value('savOpen'),minimum:value('savMin'),rate:value('savRate'),step:0,top:0};
+ ensure(p.name,'Escribí el nombre del producto.');
+ if(p.category===9){
+  p.step=value('savStep');p.top=value('savTop');
+  ensure(p.top>=p.rate,'La tasa máxima debe alcanzar la tasa inicial.');
+ }
+ s.retail.plans[i]=p;categoryFilter=p.category;
+}
+function openDeposit(i){
+ const p=s.retail.plans[i],x=nextSaver(),cardAllowed=[7,8].includes(p.category);
+ modal('Apertura · '+esc(p.name),line('Titular simulado',esc(x.name))+line('Mínimo de apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+
+ field('Depósito inicial (L)','firstDeposit',Math.max(p.open,p.minimum),p.open)+
+ (p.category===4?field('Aporte cada mes (L)','recurring',500,1):'')+
+ (p.category===7?field('Remesa mensual en US$','recurring',300,1,100000):'')+
+ (p.category===8?line('Planilla mensual',cash(x.gross)):'')+
+ (cardAllowed?empty('Se simula un retiro del 85 % de cada ingreso mensual. La cuenta retiene el resto.')+line('Ingreso bruto',cash(x.gross))+line('Puntaje',x.score+' / 850')+
+ select('Tarjeta de crédito opcional','linkedPlan',['Sin tarjeta',...s.plastic.plans.map(a=>esc(a.name)+' · '+esc(a.tier))])+'<div id="linkedInfo"></div>':'')+
+ '<p id="error"></p>'+action('Confirmar apertura','startDeposit',i));
+ if(cardAllowed)$('linkedPlan').onchange=()=>{
+  const plan=s.plastic.plans[value('linkedPlan')-1];
+  $('linkedInfo').innerHTML=plan?line('Evaluación',plan.mode===2?'Producto pausado':cardDecision(x,plan))+line('Límites',cash(plan.min)+' – '+cash(plan.max))+field('Límite autorizado (L)','linkedLimit',suggested(x,plan),plan.min,plan.max):'';
+ };
+}
+function startDeposit(i){
+ const p=s.retail.plans[i],who=nextSaver(),balance=value('firstDeposit'),lib=s.plastic;
+ ensure(balance>=p.open,'No alcanza el mínimo de apertura.');
+ let cardId=0,choice=[7,8].includes(p.category)?value('linkedPlan'):0;
+ const recurring=[4,7].includes(p.category)?value('recurring'):p.category===8?who.gross:0;
+ if(choice){
+  const plan=lib.plans[choice-1];
+  ensure(plan.mode!==2,'Elegí una tarjeta activa o abrí sin tarjeta.');
+  const x={...who,plan:choice-1,t:s.t,id:++lib.seq};
+  cardId=x.id;lib.queue.push(x);issueCard(x,value('linkedLimit'));
+ }
+ s.retail.accounts.unshift({p:{...p},holder:who.name,id:++s.retail.serial,balance,low:balance,prior:balance,current:p.rate,recurring,cardId,last:0,flow:0,age:0});
+ s.cash+=balance;s.clients++;savingsTab=1;
+}
+function savingsClose(){
+ let paid=0;
+ for(const a of s.retail.accounts){
+  const p=a.p;
+  a.flow=round2(a.recurring*(p.category===7?s.fx:1));
+  const net=round2(a.flow*([7,8].includes(p.category) ? .15 : 1));
+  s.cash+=net;a.balance=round2(a.balance+net);
+  const meets=a.low>=p.minimum;
+  a.last=meets?round2(a.balance*a.current/1200):0;
+  if(p.category===9)a.current=meets&&a.low>=a.prior?Math.min(p.top,round2(a.current+p.step)):p.rate;
+  a.prior=a.low;a.balance=round2(a.balance+a.last);a.low=a.balance;paid+=a.last;a.age++;
+ }
+ return paid;
+}
+function saverDetails(i){
+ const a=s.retail.accounts[i],p=a.p;
+ const cc=s.plastic.accounts.find(x=>x.id===a.cardId);
+ modal(esc(p.name)+' · '+esc(a.holder),line('Saldo',cash(a.balance,2))+line('Mínimo registrado este mes',cash(a.low,2))+line('Mínimo exigido',cash(p.minimum))+line('Tasa anual vigente',pct(a.current))+
+ (p.category===9?line('Máximo',pct(p.top))+line('Mínimo del mes anterior',cash(a.prior,2)):'')+
+ line('Último interés abonado',cash(a.last,2))+line('Último ingreso automático',cash(a.flow,2))+
+ (cc?line('Tarjeta vinculada',esc(s.plastic.plans[cc.plan].name))+line('Límite',cash(cc.limit)):'')+
+ field('Movimiento (L)','movement',500,1)+'<div class="row">'+action('Depositar','cashIn',i)+action('Retirar','cashOut',i,'')+action('Cerrar cuenta','closeDeposit',i,'danger')+'</div><p id="error"></p>');
+}
+function catalog(){
+ const r=s.retail;
+ const intro=card('Cuentas por categoría','<div class="row">'+['Productos','Cuentas abiertas · '+r.accounts.length,'Captación general'].map((x,i)=>btn(x,'savingsTab='+i+';render()',savingsTab===i?'primary':'')).join('')+'</div>'+line('Depósitos totales',money(totalDeposits()))+line('Saldo de cuentas individuales',money(productBalance())),'section');
+ if(savingsTab===2)return intro+depositSummary();
+ if(savingsTab===1)return intro+card('Cuentas individuales',empty('El saldo mínimo del mes determina si la cuenta gana intereses. Los abonos se capitalizan al cierre.')+(r.accounts.length?table(['Titular','Producto','Saldo','Tasa anual','Último interés','Acción'],r.accounts.map((a,i)=>[esc(a.holder),esc(a.p.name),cash(a.balance,2),pct(a.current),cash(a.last,2),btn('Gestionar','saverDetails('+i+')')])):empty('Abrí una cuenta desde Productos.'))+btn('Volver al catálogo','savingsTab=0;render()'));
+ const items=r.plans.map((p,i)=>({p,i})).filter(({p})=>categoryFilter===-1||p.category===categoryFilter);
+ return intro+'<div class="spread section">'+select('Filtrar categoría','categoryList',['Todas',...families],categoryFilter+1)+btn('＋ Agregar producto','accountEditor('+r.plans.length+')','primary')+'</div>'+
+ empty('Incrementa sube la tasa si el saldo mínimo mensual se mantiene o aumenta y cumple el mínimo exigido. Si baja, vuelve a la tasa inicial. Por debajo del mínimo no se pagan intereses ese mes.')+
+ group(items.map(({p,i})=>card(esc(p.name),pill(families[p.category])+line('Apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+line('Tasa anual',pct(p.rate))+
+ (p.category===9?line('Aumento mensual',num(p.step,2)+' puntos')+line('Tasa máxima',pct(p.top)):[7,8].includes(p.category)?empty('Tarjeta de crédito opcional al abrir.'):'')+
+ '<div class="row">'+action('Abrir','showDeposit',i)+btn('Editar','accountEditor('+i+')')+action('Eliminar','removeDeposit',i,'danger')+'</div>')),'calls');
+}
+
+
+function gradeTotal(x){return sum(x.grades.map(g=>Math.round(g*100)))}
+function gradeResult(x){
+ const n=gradeTotal(x);
+ return n>21000?1:n<20985?-1:0;
+}
+function studyRecord(x,result){
+ s.edu.events.unshift({id:x.folio,t:s.t,average:gradeTotal(x)/300,result,grant:result==='Aprobado'?x.amount:0});
+ s.edu.events=s.edu.events.slice(0,120);
+}
+function educationReview(x){
+ if(!s.pending.includes(x))return;
+ const rule=gradeResult(x);
+ if(rule<0){
+  s.pending.splice(s.pending.indexOf(x),1);
+  s.rejections.unshift({month:s.t,folio:x.folio,name:x.name,why:'Promedio académico de '+pct(gradeTotal(x)/300)});
+  studyRecord(x,'Rechazado');log('Educación · Rechazo por promedio · #'+x.folio);
+ }else if(rule>0){
+  try{approve(x,'Programa educativo');log('Educación · Aprobación automática · #'+x.folio)}
+  catch(e){x.waiting=e.message;log('Educación · #'+x.folio+' pendiente · '+x.waiting)}
+ }
+}
+function trustMonth(){
+ const e=s.edu;
+ const fee=round2(e.fund*.08/12);
+ e.fees+=fee;e.fund-=fee;
+ if((s.t+1)%12===0){e.received+=1e7-e.fund;e.fund=1e7}
+ return fee;
+}
+function trustView(){
+ const e=s.edu;
+ return card('Fideicomiso de Educación',empty('La Secretaría repone el fondo simulado hasta '+money(1e7)+' cada año. El fondo paga el 50 % de cada matrícula y tu banco financia el resto al 4 % fijo. La comisión de administración es del 8 % anual sobre el saldo, liquidada cada mes.')+
+ group([line('Aportes acumulados',cash(e.received,2))+line('Saldo externo',cash(e.fund,2)),line('Becas desembolsadas',cash(e.grants,2))+line('Comisiones recibidas',cash(e.fees,2))])+
+ empty('Promedio de las tres notas superior a 70 % para aprobar y menor a 69,95 % para rechazar. El intervalo intermedio requiere revisión. El desembolso exige saldo en el fondo, caja y solvencia suficientes.')+
+ '<details><summary>Últimas decisiones · '+e.events.length+'</summary>'+table(['Mes','Expediente','Promedio','Decisión','Subsidio'],e.events.map(x=>[date(x.t),x.id,pct(x.average),esc(x.result),cash(x.grant)]))+'</details>','section');
+}
+function remainingShares(x){return x.owned||x.name===bankList[s.career.employer]?0:Math.max(0,1e6-x.held)}
+function absorb(x){
+ ensure(x&&x.owned&&!x.absorbed&&x.held>=510000,'Primero adquirí el control de la entidad.');
+ const amount=x.held*x.price;
+ if(!confirm('¿Absorber '+x.name+'? Se retirarán '+num(x.held)+' acciones de la cartera y se acreditarán '+cash(amount,2)+' a caja una sola vez.'))return false;
+ x.absorbed=true;x.change=0;if(s.news.i===equityId(bankList.indexOf(x.name)))s.news=nextNews();x.converted=amount;x.held=0;x.cost=0;s.cash+=amount;
+ return true;
+}
+function validRetail(o){
+ const numeric=(v)=>Number.isFinite(v)&&v>=0,check=(x,keys)=>x&&keys.every(k=>numeric(x[k]));
+ const plan=p=>check(p,['open','minimum','rate','top','step'])&&typeof p.name==='string'&&Number.isInteger(p.category)&&!!families[p.category];
+ const r=o.retail,e=o.edu;
+ if(r!==undefined&&(!r||!numeric(r.serial)||!Array.isArray(r.plans)||!r.plans.every(plan)||!Array.isArray(r.accounts)||!r.accounts.every(a=>check(a,['id','balance','low','prior','current','recurring','cardId','last','flow','age'])&&plan(a.p)&&typeof a.holder==='string')))return false;
+ return e===undefined||check(e,['fund','grants','fees','received'])&&Array.isArray(e.events)&&e.events.every(x=>check(x,['id','t','average','grant'])&&typeof x.result==='string');
+}
+
+
 function upgrade(){
  initCards();
  s.rejectRules??={mora:0,days:30,mode:0,low:600,high:650};
  s.rejections??=[];
+ initRetail();
  if(s.stock.length===10)s.stock.push(...initial().stock.slice(10));
  let n=s.network;
  if(n.chats.length===8){
@@ -720,7 +888,7 @@ function issues(x,a){
  if(d.usage>a.use)out.push('uso de tarjetas');
  if(d.worst>a.late)out.push('mora histórica');
  if(x.term>a.term)out.push('plazo');
- if(s.cash-x.amount<sum(s.dep)*.18||capital()<.105*(credit()+x.amount+stocks()*1.5))out.push('reservas o solvencia');
+ if(s.cash-x.amount<totalDeposits()*.18||capital()<.105*(credit()+x.amount+stocks()*1.5))out.push('reservas o solvencia');
  return out;
 }
 function rejectionReasons(x,r=s.rejectRules){
@@ -779,7 +947,8 @@ function reason(x){
  return s.agents.map((a,i)=>a.on?officers[i]+' · '+(issues(x,a).join(', ')||'cumple'):'').filter(Boolean).join(' / ')||'Revisión manual. Los agentes están desactivados.';
 }
 function autoReview(x){
- if(x.type===5||rejectMatch(x))return;
+ if(x.type===5)return educationReview(x);
+ if(rejectMatch(x))return;
  let i=s.agents.findIndex(a=>a.on&&!issues(x,a).length);
  if(i<0)return;
  approve(x,officers[i]);log(officers[i]+' aprobó el expediente '+x.folio+' por '+native(x.amount));
@@ -949,9 +1118,10 @@ function results(i){
 }
 function tenders(){
  let n=s.network;
- let intro=card('Licitaciones y fideicomisos', '<div class="row">'+['Convocatorias','Contratos · '+n.deals.length,'Resultados'].map((t,i)=>btn(t,'contestTab='+i+';render()',contestTab===i?'primary':'')).join('')+
+ let intro=card('Licitaciones y fideicomisos', '<div class="row">'+['Convocatorias','Contratos · '+n.deals.length,'Resultados','Educación'].map((t,i)=>btn(t,'contestTab='+i+';render()',contestTab===i?'primary':'')).join('')+
  empty('Cierre mensual · '+date(s.t)+' · Compiten bancos, financieras y cooperativas. Cada oferta puede modificarse hasta el cierre.')+
  (contestTab===0?empty('Precio · 70 puntos. Gana ventaja la comisión más baja o el interés más alto para depósitos. Calidad · 30 puntos según confianza, tecnología, sucursales y equipo. Se exige solvencia de 10.5 % y liquidez de 100 %.')+line('Tu calidad técnica',num(quality(),1)+'/100')+line('Solvencia · Liquidez',pct(ratio())+' · '+pct(liquidity())):''),'section');
+ if(contestTab===3)return intro+trustView();
  if(contestTab===0)return intro+group(n.calls.map(viewCall),'calls');
  if(contestTab===1)return intro+card('Contratos vigentes',line('Patrimonio en fideicomiso',money(sum(n.deals.filter(c=>c.i===0).map(c=>c.amount))))+line('Depósitos institucionales',money(sum(n.deals.filter(c=>c.i===2).map(c=>c.amount))))+
  (n.deals.length?table(['Mandato','Cliente','Monto','Tasa','Flujo mensual neto','Meses restantes'],n.deals.map(c=>[mandates[c.i][c.title],clientsPublic[c.client],money(c.amount),pct(c.bid),cash(terms(c,c.bid).net),c.left])):empty('Todavía no tenés contratos vigentes.'))+empty('Los depósitos institucionales figuran como financiamiento a plazo. Los honorarios y costos de los demás contratos se registran en comisiones y operación.'));
@@ -1161,11 +1331,11 @@ const credit = () => sum(s.loans.map(x => x.amount))+creditCardsBalance(),
   bonds = () => sum(s.bonds.map(x => x.amount)),
   stocks = () => sum(s.stock.map(x => x.held * x.price));
 const assets = () => s.cash + credit() + bonds() + stocks();
-const capital = () => assets() - sum(s.dep) - debt();
+const capital = () => assets() - totalDeposits() - debt();
 const ratio = () => 100 * capital() / Math.max(1, credit() + stocks() * 1.5);
-const liquidity = () => 100 * (s.cash + .85 * bonds()) / Math.max(1, sum(s.dep) * .22 + sum(s.debts.filter(x => x.term <= 1).map(x => x.amount)));
+const liquidity = () => 100 * (s.cash + .85 * bonds()) / Math.max(1, totalDeposits() * .22 + sum(s.debts.filter(x => x.term <= 1).map(x => x.amount)));
 function point() {
-  return [capital(), assets(), sum(s.dep), credit(), s.cash];
+  return [capital(), assets(), totalDeposits(), credit(), s.cash];
 }
 function request(i) {
   let type = i % 5;
@@ -1241,9 +1411,12 @@ function spend(v) {
   s.expense += v;
 }
 function approve(x,by='Dirección') {
-  ensure(x.amount <= s.cash && s.cash - x.amount >= sum(s.dep) * .18, 'El desembolso dejaría pocas reservas.');
+  ensure(s.pending.includes(x),'Esta solicitud ya se procesó.');
+  if(x.type===5)ensure(s.edu.fund>=x.amount,'Saldo insuficiente en el fideicomiso.');
+  ensure(x.amount <= s.cash && s.cash - x.amount >= totalDeposits() * .18, 'El desembolso dejaría pocas reservas.');
   ensure(capital() >= .105 * (credit() + x.amount + stocks() * 1.5), 'El crédito excede el límite de solvencia.');
   pay(x.amount);
+  if(x.type===5){s.edu.fund-=x.amount;s.edu.grants+=x.amount;delete x.waiting;studyRecord(x,'Aprobado');}
   s.audit.unshift({...x,by});
   s.loans.push({
     ...x
@@ -1255,10 +1428,10 @@ function closeMonth() {
   const contracts=serviceDeals();
   let start = s.history.at(-1)[0],
     income = s.extra,
-    fees = s.clients * s.fee + contracts.fees,
+    fees = s.clients * s.fee + contracts.fees + trustMonth(),
     loss = 0,
     interest = 0,
-    paid = 0,
+    paid = savingsClose(),
     opening = s.cash;
   let rivalCount = s.stock.filter(x => x.owned).length;
   const monthlyCards=cardClose();
@@ -1347,7 +1520,7 @@ function closeMonth() {
   s.cash -= bonus;
   s.personal += bonus;
   net -= bonus;
-  let div = Math.min(Math.max(0, net) * s.payout / 100, Math.max(0, s.cash - sum(s.dep) * .25));
+  let div = Math.min(Math.max(0, net) * s.payout / 100, Math.max(0, s.cash - totalDeposits() * .25));
   s.cash -= div;
   s.personal += div * s.ownership / 100;
   s.reports.unshift({
@@ -1371,7 +1544,7 @@ function closeMonth() {
   s.extra = 0;
   s.campaign = Math.max(0, s.campaign - 1);
   s.trust = clamp(s.trust + (s.fee > 110 ? -3 : s.fee > 85 ? -1 : 1) + (s.staff[3] ? 1 : 0) - (s.pending.filter(x => x.age >= 1).length > 3 ? 2 : 0), 0, 100);
-  s.pending = s.pending.filter(x => ++x.age < 2);
+  s.pending = s.pending.filter(x => x.type===5&&x.waiting||++x.age<2);
   for (let i = 0; i < Math.min(15, 4 + s.branches.length + s.tech); i++) {
     let x = request((i + s.t) % 5);
     s.pending.push(x);
@@ -1480,14 +1653,14 @@ function dashboard() {
     d = a.at(-1) - a[0];
   let graph = '<section class="card chart"><div class="spread"><h2>Evolución del capital</h2><div>' + [6, 12, 24].map(n => btn(n + 'M', 'period=' + n + ';render()', n === period ? 'sel' : '')).join('') + '</div></div><div class="number">' + money(a.at(-1)) + '</div><div><span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '') + money(d) + '</span> <small>en el período</small></div>' + chart(a) + '</section>';
   let agenda = card('<div class="spread">Agenda del día ' + pill('Año ' + (Math.floor(s.t / 12) + 1)) + '</div>', agendaItem('file', 'Comité de crédito', s.pending.length + ' solicitudes por evaluar', 3) + agendaItem('bank', 'Mercado interbancario', s.accepted ? 'Oferta procesada' : 'Oferta de ' + bankList[s.offer], 1, 'blue') + agendaItem('shield', 'Próxima inspección', 'Cierre de ' + date(s.t + 2 - s.t % 3), 12, 'gold') + '<div class="spread"><small>Meta de capital · ' + money(2e8) + '</small><strong>' + num(capital() / 2e6, 1) + ' %</strong></div><progress value="' + Math.max(0, capital()) + '" max="200000000"></progress>');
-  return metrics() + bulletin() + '<div class="row section">'+link('Mi carrera · '+s.career.offers.length+' ofertas',19)+link('Ofertas de acciones · '+openBlocks().length,9)+link('Chat de CEO',16)+link('Licitaciones · '+s.network.calls.filter(c=>c.bid!==null).length+'/3 ofertas',17)+'</div>' + group([graph, agenda], 'split') + requests(true) + group([card('Mercado', s.stock.slice(0, 4).map(x => line(x.name, cash(x.price,2) + ' &nbsp; ' + change(x.change))).join('') + link('Abrir bolsa', 7)), card('Noticias y decisiones', s.log.slice(0, 4).map(t => '<p>' + displayLog(t) + '</p>').join('') + link('Ver historial', 1))]);
+  return metrics() + bulletin() + '<div class="row section">'+link('Mi carrera · '+s.career.offers.length+' ofertas',19)+link('Ofertas de acciones · '+openBlocks().length,9)+link('Chat de CEO',16)+link('Licitaciones · '+s.network.calls.filter(c=>c.bid!==null).length+'/3 ofertas',17)+'</div>' + group([graph, agenda], 'split') + requests(true) + group([card('Mercado', s.stock.filter(x=>!x.absorbed).slice(0, 4).map(x => line(x.name, cash(x.price,2) + ' &nbsp; ' + change(x.change))).join('') + link('Abrir bolsa', 7)), card('Noticias y decisiones', s.log.slice(0, 4).map(t => '<p>' + displayLog(t) + '</p>').join('') + link('Ver historial', 1))]);
 }
 function inbox() {
   return group([card('Oferta de ' + bankList[s.offer], s.accepted ? empty('Oferta aceptada. Habrá otra al cierre.') : '<p>Financiamiento interbancario de ' + money(2000000) + ' a seis meses por ' + pct(s.base + 1.1) + ' anual. Capital al vencimiento.</p>' + action('Aceptar préstamo', 'offer')), card('Entorno económico', empty(displayLog(s.event)) + line('Tasa de referencia', pct(s.base)) + line('Confianza del público', s.trust + '/100'))]) + card('Historial de decisiones', s.log.map(t => '<div class="line">' + displayLog(t) + '</div>').join(''));
 }
 function reports() {
   let r = s.reports[0];
-  return group([card('Balance general', line('Caja y reservas', cash(s.cash)) + line('Préstamos',cash(credit()-creditCardsBalance()))+line('Tarjetas por cobrar',cash(creditCardsBalance())) + line('Acciones', cash(stocks())) + line('Bonos del Estado', cash(bonds())) + line('Activo total', cash(assets())) + line('Depósitos', cash(sum(s.dep))) + line('Financiamientos', cash(debt())) + line('Patrimonio', cash(capital()))), card('Estado de resultados', r ? '<p>' + r.date + '</p>' + Object.entries({
+  return group([card('Balance general', line('Caja y reservas', cash(s.cash)) + line('Préstamos',cash(credit()-creditCardsBalance()))+line('Tarjetas por cobrar',cash(creditCardsBalance())) + line('Acciones', cash(stocks())) + line('Bonos del Estado', cash(bonds())) + line('Activo total', cash(assets())) + line('Depósitos', cash(totalDeposits())) + line('Financiamientos', cash(debt())) + line('Patrimonio', cash(capital()))), card('Estado de resultados', r ? '<p>' + r.date + '</p>' + Object.entries({
     Intereses: r.interest,
     Comisiones: r.fees,
     'Convenios y filiales': r.other,
@@ -1502,10 +1675,11 @@ function reports() {
   }).map(([k, v]) => line(k, cash(v))).join('') : empty('Disponible con el primer cierre mensual.'))]) + card('Cierres mensuales', table(['Mes', 'Intereses netos', 'Comisiones', 'Pérdidas', 'Utilidad', 'Capital final'], s.reports.map(x => [x.date, money(x.interest - x.paid), money(x.fees), money(x.loss), money(x.net), money(x.end)])));
 }
 function loans() {
-  return rejectionPanel()+requests()+group([agentsPanel(),ratePanel('lr')])+card('Historial de aprobaciones',s.audit.length?table(['Expediente','Titular','Aprobó','Desembolso','Detalle'],s.audit.map((x,i)=>[x.folio,esc(x.name),esc(x.by),cash(x.amount),btn('Expediente','auditView('+i+')')])):empty('Sin decisiones todavía.'),'section') + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), productName(x), money(x.amount), pct(x.rate), x.term])));
+  return trustView()+rejectionPanel()+requests()+group([agentsPanel(),ratePanel('lr')])+card('Historial de aprobaciones',s.audit.length?table(['Expediente','Titular','Aprobó','Desembolso','Detalle'],s.audit.map((x,i)=>[x.folio,esc(x.name),esc(x.by),cash(x.amount),btn('Expediente','auditView('+i+')')])):empty('Sin decisiones todavía.'),'section') + card('Préstamos vigentes', table(['Titular', 'Tipo', 'Saldo', 'Tasa', 'Meses restantes'], s.loans.map(x => [esc(x.name), productName(x), money(x.amount), pct(x.rate), x.term])));
 }
 
-function depositPage() {
+function depositPage(){return catalog()}
+function depositSummary() {
   return group([ratePanel('dr'),card('Captación de clientes', line('Clientes activos', num(s.clients)) + deposits.map((p, i) => line(p, money(s.dep[i]))).join('') + line('Comisiones previstas al mes', money(s.clients * s.fee)) + line('Referencia', pct(s.base)) + empty('Las comisiones superiores a ' + money(85) + ' reducen la confianza.'))]);
 }
 function network() {
@@ -1515,19 +1689,19 @@ function treasury() {
   return group([card('Bonos del Estado', line('Disponible', money(s.cash)) + line('Rendimiento anual', pct(s.base + 1.5)) + field('Monto en lempiras', 'bond', 500000, 1000) + select('Vencimiento', 'term', ['3 meses', '6 meses', '12 meses']) + action('Comprar bonos', 'bond')), card('Préstamo a otro banco', select('Entidad', 'peer', employers().map(i=>bankList[i])) + field('Importe (L)', 'lent', 250000, 1000) + line('Condiciones', pct(s.base + 3) + ' · 3 meses') + action('Prestar', 'lend'))]) + card('Inversiones a plazo', table(['Emisor', 'Principal', 'Tasa', 'Meses restantes'], s.bonds.map(x => [esc(x.name), money(x.amount), pct(x.rate), x.term])));
 }
 function exchange() {
-  return bulletin()+card('Mercado de valores', (s.level<3?empty('Solo consulta hasta la licencia 3. Negociá directamente con los CEO en Bancos y fusiones.')+link('Ofertas privadas',9):pill('Mercado habilitado'))+'<div class="row"><input id="searchStock" oninput="stockFilter()" placeholder="Buscar empresa o símbolo" aria-label="Buscar acción"><select id="sector" onchange="stockFilter()" aria-label="Sector"><option value="0">Todas las acciones · 56</option><option value="1">Bancos</option><option value="2">Financieras</option><option value="3">Otras empresas</option><option value="4">En cartera</option></select></div><div id="marketRows">'+line('Efectivo disponible', money(s.cash)) + table(['Emisor', 'Precio', 'Cambio', 'Títulos', 'Valor', 'Ganancia latente', 'Operar'], s.stock.map((x, i) => [codes[i]+" · "+x.name, cash(x.price,2), change(x.change), num(x.held), money(x.price * x.held), money(x.held * x.price - x.cost), x.name===bankList[s.career.employer]?pill('Tu entidad'):x.owned ? pill('Integrado') : s.level<3?pill('Licencia 3','warn'):btn('Negociar', 'trade(' + i + ')')])) + '</div>'+empty('Cada empresa tiene un millón de títulos. La liquidación es inmediata y las cotizaciones cambian con cada avance.'));
+  return bulletin()+card('Mercado de valores', (s.level<3?empty('Solo consulta hasta la licencia 3. Negociá directamente con los CEO en Bancos y fusiones.')+link('Ofertas privadas',9):pill('Mercado habilitado'))+'<div class="row"><input id="searchStock" oninput="stockFilter()" placeholder="Buscar empresa o símbolo" aria-label="Buscar acción"><select id="sector" onchange="stockFilter()" aria-label="Sector"><option value="0">Todas las acciones · 56</option><option value="1">Bancos</option><option value="2">Financieras</option><option value="3">Otras empresas</option><option value="4">En cartera</option></select></div><div id="marketRows">'+line('Efectivo disponible', money(s.cash)) + table(['Emisor', 'Precio', 'Cambio', 'Disponibles', 'En cartera', 'Valor', 'Ganancia latente', 'Operar'], s.stock.map((x, i) => [codes[i]+" · "+x.name, x.absorbed?'Retirada':cash(x.price,2), x.absorbed?'—':change(x.change), num(remainingShares(x)), num(x.held), money(x.price * x.held), money(x.held * x.price - x.cost), x.name===bankList[s.career.employer]?pill('Tu entidad'):x.owned ? (x.absorbed?pill('Absorbida'):action('Fusionar','absorb',bankList.indexOf(x.name),'quiet')) : s.level<3?pill('Licencia 3','warn'):btn('Negociar', 'trade(' + i + ')')])) + '</div>'+empty('Cada empresa tiene un millón de títulos. La liquidación es inmediata y las cotizaciones cambian con cada avance.'));
 }
 function trade(i) {
   if(s.level<3)return notify('La bolsa requiere licencia 3.');
   let x = s.stock[i];
-  modal(x.name, line('Precio por acción', cash(x.price,2)) + line('Títulos en cartera', num(x.held)) + line('Caja', cash(s.cash)) + field('Cantidad de acciones', 'qty', 100, 1, 1000000) + '<div class="row">' + action('Comprar', 'buy', i) + action('Vender', 'sell', i, '') + '</div><p id="error"></p>');
+  modal(x.name, line('Precio por acción', cash(x.price,2)) + line('Disponibles',num(remainingShares(x)))+line('Títulos en cartera', num(x.held)) + line('Caja', cash(s.cash)) + field('Cantidad de acciones', 'qty', 100, 1, 1000000) + '<div class="row">' + action('Comprar', 'buy', i) + action('Vender', 'sell', i, '') + '</div><p id="error"></p>');
 }
 const sources = ['Banco central', 'Línea interbancaria', 'Bonos corporativos', 'Ampliación de capital'];
 function finance() {
   return group([card('Obtener fondos', select('Fuente', 'source', sources) + field('Monto (L)', 'amount', 1000000, 10000, 1e9) + select('Plazo de la deuda', 'length', ['3 meses', '12 meses', '36 meses']) + action('Revisar condiciones', 'quote')), card('Estructura de capital', line('Fondos propios', money(capital())) + line('Deuda financiera', money(debt())) + line('Tu participación', pct(s.ownership)) + line('Acciones en bolsa', s.listed ? 'Sí' : 'Sin cotizar') + empty('El crédito aporta liquidez. Emitir acciones aumenta el patrimonio y reduce tu porcentaje de propiedad. La oferta pública inicial exige licencia 3 y tres meses rentables.') + (s.listed ? '' : action('Salir a bolsa', 'ipo')))]) + card('Deudas y vencimientos', table(['Fuente', 'Principal', 'Interés anual', 'Meses', 'Acción'], s.debts.map((x, i) => [x.name, money(x.amount), pct(x.rate), x.term, action('Amortizar', 'repay', i, '')])));
 }
 function banks() {
-  return blocksView()+card(publicBank+' · Banco público',empty('Propiedad exclusiva del Estado. No admite accionistas privados, compraventa ni fusiones. Compite en las licitaciones y ofrece crédito interbancario.')+line('Capital estatal',money(stateWorth()))+btn('Hablar con Isabel Paz','privateChat(6)','primary')+' '+link('Licitaciones',17),'section')+card('Cooperativas de ahorro y crédito',table(['Cooperativa','Gerencia','Relación'],bankList.slice(27).map((name,k)=>isEmployer(k+27)?null:[name,btn(directors[k+27],'privateChat('+(k+27)+')'),s.alliances.includes(k+27)?pill('Aliada'):action('Asociar · '+money(80000),'ally',k+27,'')]).filter(Boolean)),'section')+card('Bancos y financieras', empty('Un convenio genera ' + money(15000) + ' mensuales. Para integrar un banco, comprá hasta alcanzar el 51 % con una prima del 10 %. La filial aportará ' + money(175000) + ' al mes.') + table(['Entidad','CEO', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], privateIds.filter(i=>!isEmployer(i)).map(i=>{const x=stakeholder(i);return [x.name,btn(directors[i],'privateChat('+i+')'), money(x.price * 1e6), pct(x.held / 1e4), x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.owned ? 'Integrado' : action('Fusionar', 'merge', i)]})) + empty('Cada convenio cuesta ' + money(80000) + '. La fusión sustituye al convenio y bloquea la venta de ese paquete de control.'));
+  return blocksView()+card('Entidades bajo tu control',privateIds.some(i=>stakeholder(i).owned)?privateIds.filter(i=>stakeholder(i).owned).map(i=>{const x=stakeholder(i);return line(x.name,x.absorbed?'Fusionada · '+money(x.converted):action('Fusionar y cobrar '+money(x.held*x.price),'absorb',i))}).join(''):empty('Completá la compra del 51 % en la tabla de bancos y financieras para habilitar la absorción.'),'section')+card(publicBank+' · Banco público',empty('Propiedad exclusiva del Estado. No admite accionistas privados, compraventa ni fusiones. Compite en las licitaciones y ofrece crédito interbancario.')+line('Capital estatal',money(stateWorth()))+btn('Hablar con Isabel Paz','privateChat(6)','primary')+' '+link('Licitaciones',17),'section')+card('Cooperativas de ahorro y crédito',table(['Cooperativa','Gerencia','Relación'],bankList.slice(27).map((name,k)=>isEmployer(k+27)?null:[name,btn(directors[k+27],'privateChat('+(k+27)+')'),s.alliances.includes(k+27)?pill('Aliada'):action('Asociar · '+money(80000),'ally',k+27,'')]).filter(Boolean)),'section')+card('Bancos y financieras', empty('Un convenio genera ' + money(15000) + ' mensuales. Para adquirir el control, completá el 51 % con una prima del 10 % sobre las acciones faltantes. La filial aportará ' + money(175000) + ' al mes.') + table(['Entidad','CEO', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], privateIds.filter(i=>!isEmployer(i)).map(i=>{const x=stakeholder(i);return [x.name,btn(directors[i],'privateChat('+i+')'), money(x.price * 1e6), pct(x.held / 1e4), x.absorbed?pill('Absorbida'):x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.absorbed?'Caja +'+money(x.converted):x.owned?action('Fusionar y cobrar','absorb',i):action('Tomar control','merge',i)]})) + empty('Cada convenio cuesta ' + money(80000) + '. Al tomar control se extingue el convenio. Al fusionar se retiran tus títulos y su valor de mercado se convierte en efectivo una sola vez. Se conserva el ingreso operativo.'));
 }
 function team() {
   return group([card('Comité ejecutivo', table(['Cargo', 'Efecto', 'Sueldo mensual', ''], ['Riesgos', 'Finanzas', 'Mercadeo', 'Operaciones'].map((x, i) => [x, ['Reduce impagos 32 %', 'Reduce costo de deuda 0,75 puntos', 'Acelera captación', 'Mejora confianza'][i], cash([37000, 44000, 35000, 39000][i]), action(s.staff[i] ? 'Desvincular' : 'Contratar', 'hire', i, '')]))), card('Tecnología y seguridad', line('Banca digital', s.tech + ' / 5') + empty('Cada mejora aumenta la capacidad y reduce el riesgo de impagos.') + (s.tech < 5 ? action('Mejorar por ' + cash(s.tech * 350000), 'tech') : '') + line('Continuidad operativa', s.security + ' / 5') + empty('Reduce las interrupciones y pérdidas operativas.') + (s.security < 5 ? action('Reforzar por ' + cash(s.security * 120000), 'secure') : ''))], 'split');
@@ -1574,8 +1748,28 @@ function act(kind, i = 0) {
     ensure(!s.ended, 'El mandato terminó. Elegí otra entidad en Mi carrera.');
     if(['merge','ally','chatLoan'].includes(kind))ensure(!isEmployer(i),'Es tu propia entidad.');
     let message = 'Cambios guardados.',
-      x = ['merge','ally','counter','declineBlock'].includes(kind)?stakeholder(i):s.stock[i];
+      x = ['merge','absorb','ally','counter','declineBlock'].includes(kind)?stakeholder(i):s.stock[i];
     switch (kind) {
+      case 'showDeposit':openDeposit(i);return;
+      case 'saveDeposit':saveDeposit(i);message='Producto guardado.';break;
+      case 'startDeposit':startDeposit(i);message='Cuenta abierta.';break;
+      case 'removeDeposit':
+        if(!confirm('¿Eliminar '+s.retail.plans[i].name+' del catálogo? Las cuentas existentes seguirán activas.'))return;
+        s.retail.plans.splice(i,1);message='Producto retirado.';break;
+      case 'cashIn':
+      case 'cashOut':
+      case 'closeDeposit': {
+        const a=s.retail.accounts[i],closing=kind==='closeDeposit';
+        if(closing&&!confirm('¿Devolver el saldo y cerrar la cuenta? La tarjeta, si existe, se conserva por separado.'))return;
+        const v=closing?-a.balance:value('movement')*(kind==='cashIn'?1:-1);
+        ensure(a.balance+v>=0&&s.cash+v>=0,'Saldo o caja insuficiente.');
+        a.balance=round2(a.balance+v);a.low=Math.min(a.low,a.balance);s.cash+=v;
+        if(closing){s.retail.accounts.splice(i,1);s.clients=Math.max(0,s.clients-1)}
+        message=closing?'Cuenta cerrada.':'Saldo actualizado.';break;
+      }
+      case 'absorb':
+        if(!absorb(x))return;
+        message='Fusión de '+x.name+' · Efectivo recibido '+native(x.converted);break;
       case 'planSave':
         saveCardPlan(i);
         message='Tarjeta guardada. Se evaluaron las solicitudes pendientes.';
@@ -1658,6 +1852,7 @@ function act(kind, i = 0) {
           break;
         }
       case 'deny':
+        if(s.pending[i].type===5)studyRecord(s.pending[i],'Rechazado');
         s.pending.splice(i, 1);
         message = 'Solicitud rechazada.';
         break;
@@ -1787,14 +1982,14 @@ function act(kind, i = 0) {
           let n = Math.max(0, 510000 - x.held),
             price = n * x.price;
           ensure(!x.owned && capital() > price * .1 && s.cash >= price * 1.1, 'No hay fondos para la toma de control.');
-          if (!confirm('¿Integrar ' + x.name + ' por ' + cash(price * 1.1) + '? La operación es permanente.')) return;
+          if (!confirm('¿Tomar el control de ' + x.name + ' por ' + cash(price * 1.1) + '? La operación es permanente.')) return;
           pay(price);
           spend(price * .1);
           x.held += n;
           x.cost += price;
           x.owned = true;
           s.alliances = s.alliances.filter(a => a !== i);
-          s.career.offers=s.career.offers.filter(o=>o.id!==i);message = 'Integración de ' + x.name;
+          s.career.offers=s.career.offers.filter(o=>o.id!==i);message = 'Control adquirido · ' + x.name;
           break;
         }
       case 'hire':
@@ -1888,6 +2083,7 @@ function advance() {
 }
 function openPage(n) {
   if(n===17)contestTab=0;
+  if(n===4){categoryFilter=-1;savingsTab=0}
   if(n===16&&isEmployer(channel))channel=ROOM;
   page = n;
   $('sidebar').classList.remove('open');
@@ -1920,7 +2116,7 @@ function downloadSave() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function valid(o) {
-  if (!o || !validCareer(o) || !validCards(o.plastic) || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
+  if (!o || !validRetail(o) || !validCareer(o) || !validCards(o.plastic) || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
   if (![...o.pending, ...o.loans, ...o.debts, ...o.bonds].every(x => x && typeof x.name === 'string' && Number.isInteger(x.term) && x.term > 0 && x.amount > 0)) return false;
   if (!Number.isInteger(o.offer) || o.offer < 0 || o.offer >= ROOM || !Number.isInteger(o.level) || o.level < 1 || o.level > 5) return false;
   if (![...o.pending, ...o.loans].every(x => Number.isInteger(x.type) && x.type >= 0 && x.type <= 5)) return false;
@@ -1933,7 +2129,7 @@ function valid(o) {
   const matches = (a, b) => Object.keys(b).every(k => Array.isArray(b[k]) ? Array.isArray(a[k]) : typeof a[k] === typeof b[k] && (typeof b[k] !== 'number' || numeric(a[k])));
   const hasFields = (a, keys) => a.every(x => x && keys.every(k => numeric(x[k])));
   if(o.blocks!==undefined&&(!Array.isArray(o.blocks)||!o.blocks.every(b=>b&&canSell(b.id)&&Number.isInteger(b.qty)&&b.qty>0&&b.qty<=1e6&&Number.isInteger(b.ask)&&b.ask>=-50&&b.ask<=20&&Number.isInteger(b.floor)&&b.floor>=-50&&b.floor<=b.ask)))return false;
-  if(![...o.pending,...o.loans,...(Array.isArray(o.audit)?o.audit:[])].every(x=>x&&(x.type!==5||(Number.isInteger(x.years)&&x.years>=16&&x.years<=50&&x.rate===4&&x.term<=120&&Array.isArray(x.grades)&&x.grades.length===3&&x.grades.every(g=>Number.isInteger(g)&&g>=0&&g<=100)))))return false;
+  if(![...o.pending,...o.loans,...(Array.isArray(o.audit)?o.audit:[])].every(x=>x&&(x.type!==5||(Number.isInteger(x.years)&&x.years>=16&&x.years<=50&&x.rate===4&&x.term<=120&&Array.isArray(x.grades)&&x.grades.length===3&&x.grades.every(g=>Number.isFinite(g)&&g>=0&&g<=100)))))return false;
 
   if(o.agents!==undefined){
     if(!Array.isArray(o.agents)||o.agents.length!==3||!hasFields(o.agents,['min','max','dti','use','late','score','term','type'])||o.agents.some(a=>typeof a.on!=='boolean'||Object.keys(a).length!==9))return false;
@@ -1971,13 +2167,14 @@ function render() {
   migrate();
   let time = $('time')?.selectedIndex ?? 2;
   $('sidebar').innerHTML = '<div class="brand"><svg viewBox="0 0 36 36"><path fill="#e3b974" d="M1 6h8l10 23-4 6zM12 6h8l4 10-4 9zM23 6l12-5-9 13z"/></svg><div>Valle<small>BANCA PRIVADA</small></div></div><nav>' + [0,1,2,3,18,4,5,6,7,8,9,10,11,12,13,19,14,15,16,17].map(i=>{const [section,title,ic]=nav[i];return (section ? '<label>' + section.toUpperCase() + '</label>' : '') + btn(icon(ic) + title + (i === 3 && s.pending.length ? '<i>' + s.pending.length + '</i>' : ''), 'openPage(' + i + ')', i === page ? 'on' : '')}).join('') + '</nav>' + btn(icon('save') + 'Mi partida', 'settings()', 'sidefoot');
-  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + '</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => '<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + link('Ver ofertas laborales',19)+' '+btn('Gestionar partida', 'settings()') + '</div>' : '') + (!s.ended&&s.career.warnings?'<div class="card section spread">'+pill('Junta · '+s.career.warnings+' de 3 advertencias','warn')+esc(s.career.last)+link('Mi carrera',19)+'</div>':'') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
+  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + '</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => x.absorbed?'':'<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + link('Ver ofertas laborales',19)+' '+btn('Gestionar partida', 'settings()') + '</div>' : '') + (!s.ended&&s.career.warnings?'<div class="card section spread">'+pill('Junta · '+s.career.warnings+' de 3 advertencias','warn')+esc(s.career.last)+link('Mi carrera',19)+'</div>':'') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
   if($('messages')){
    $('messages').scrollTop=$('messages').scrollHeight;
    const roster=document.querySelector('.roster'),current=roster.querySelector('.primary');
    if(current)roster.scrollTop=current.offsetTop-roster.offsetTop-95;
   }
   if(page===3)previewRules();
+  if(page===4&&$('categoryList'))$('categoryList').onchange=()=>{categoryFilter=value('categoryList')-1;render()};
   if(page===7){$('searchStock').oninput=stockFilter;$('sector').onchange=stockFilter}
 
   if(page===17&&contestTab===0)for(let c of s.network.calls){
