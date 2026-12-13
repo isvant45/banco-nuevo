@@ -305,6 +305,7 @@ function reference(k,i){
 }
 function spreadRates(k){return s[k].map((v,i)=>round2(v-reference(k,i)))}
 function trackRates(){
+ syncIncrementa();
  for(let k of ['lr','dr'])if(s.track[k])s[k]=s[k].map((v,i)=>clamp(round2(reference(k,i)+s.gaps[k][i]),0,k==='lr'?45:25));
 }
 function ratePanel(k){
@@ -372,13 +373,13 @@ function refreshOffer(i){
 const productName=x=>x.type===5?'Educación':products[x.type];
 function admissions(){
  const age=Math.floor(rand(16,51)),amount=Math.floor(rand(10,121))*1000,term=120;
- s.pending.unshift({type:5,folio:++s.serial,name:['Camila Paz','Diego Ruiz','Daniela Ríos','René Ávila','José Lara','Lidia Flores','Ester Cruz','María Valle'][s.t%8],years:age,grades:Array.from({length:3},()=>round2(rand(55,100))),amount,original:amount,term,duration:term,rate:4,initialRate:4,asOf:s.t,age:0});
+ s.pending.unshift({type:5,folio:++s.serial,name:['Camila Paz','Diego Ruiz','Daniela Ríos','René Ávila','José Lara','Lidia Flores','Ester Cruz','María Valle'][s.t%8],years:age,grades:Array.from({length:3},()=>Math.floor(rand(55000,100001))/1000),amount,original:amount,term,duration:term,rate:4,initialRate:4,asOf:s.t,age:0});
 }
 function educationFile(x){
  let quarter=Math.floor(x.asOf/3);
  return '<div class="ribbon"><div><small>PROGRAMA EDUCATIVO · '+x.years+' AÑOS</small><h2>'+esc(x.name)+'</h2>Expediente '+x.folio+' · '+date(x.asOf)+'</div>'+pill('4 % fijo anual')+'</div><h3>Últimos tres trimestres</h3>'+
  group(x.grades.map((g,i)=>{let t=(quarter-3+i)*3;return '<div class="tile">T'+(1+((quarter-3+i)%4+4)%4)+' · '+(2027+Math.floor(t/12))+'<h2>'+g+' / 100</h2><progress max="100" value="'+g+'"></progress></div>'}),'trio')+
- line('Promedio de tres trimestres',num(gradeTotal(x)/300,3)+' %')+empty(x.waiting?esc(x.waiting):gradeResult(x)===0?'Revisión manual por promedio.':'Programa de 16 a 50 años. Evaluación por promedio.')+
+ line('Promedio de tres trimestres',gradeLabel(gradeTotal(x)/3000))+empty(x.waiting?'Promedio aprobado. Desembolso pendiente. '+esc(x.waiting):'Programa de 16 a 50 años. Aprobación automática desde 70 %.')+
  line('Costo de los estudios',cash(x.amount*2))+line('Secretaría de Educación · subsidio del 50 %',cash(x.amount))+line('Tu banco · préstamo del 50 %',cash(x.amount));
 }
 function educationPlan(x,n){
@@ -425,7 +426,7 @@ function loanWindow(i,audit=false){
  let controls=audit?line('Aprobó',esc(x.by))+line('Monto autorizado',cash(x.amount))+line('Tasa anual',pct(x.rate))+line('Plazo',x.term+' meses'):edu?
  field('Plazo en meses · 1 a 120','studyTerm',120,1,120)+line('Interés fijo anual','4 %'):
  field('Tasa anual (%)','offerRate',x.rate,0,45,.01)+field('Monto autorizado (L)','authorized',x.amount,1000,x.amount);
- modal(audit?'Crédito aprobado':edu?'Crédito educativo':'Análisis de crédito','<div class="casegrid"><div class="filebody">'+fileView(x)+'</div><section class="decision"><h3>'+(audit?'Condiciones':'Decisión de crédito')+'</h3>'+controls+'<div id="capacity">'+(edu?educationPlan(x,x.term):affordability(x))+'</div>'+empty('Capital constante e intereses sobre el saldo. Las cuotas disminuyen cada mes.')+(audit?'':'<div class="row">'+action('Aprobar','approve',i)+action('Rechazar','deny',i,'')+'</div><p id="error"></p>')+'</section></div>');
+ modal(audit?'Crédito aprobado':edu?'Crédito educativo':'Análisis de crédito','<div class="casegrid"><div class="filebody">'+fileView(x)+'</div><section class="decision"><h3>'+(audit?'Condiciones':'Decisión de crédito')+'</h3>'+controls+'<div id="capacity">'+(edu?educationPlan(x,x.term):affordability(x))+'</div>'+empty('Capital constante e intereses sobre el saldo. Las cuotas disminuyen cada mes.')+(audit?'':'<div class="row">'+(edu?action('Reintentar desembolso','approve',i):action('Aprobar','approve',i)+action('Rechazar','deny',i,''))+'</div><p id="error"></p>')+'</section></div>');
  $('box').scrollTop=0;
  if(audit)return;
  if(edu)$('studyTerm').oninput=()=>{$('capacity').innerHTML=$('studyTerm').value&&$('studyTerm').checkValidity()?educationPlan(x,value('studyTerm')):'Ingresá de 1 a 120 meses.'};
@@ -654,11 +655,36 @@ function initialCatalog(){
  [50000,500000,1000000,1500000,2000000].forEach((v,i)=>products.push({name:'Incrementa · Plan '+(i+1),category:9,open:v,minimum:v,rate:[1.5,2,2.5,2.75,3][i],top:6+.25*i,step:.25}));
  return products;
 }
+const capOptions=['Máximo fijo','Básica · Plazo fijo de mercado','Élite · Plazo fijo de mercado + 3 puntos'];
+function marketCap(mode){return round2(reference('dr',2)+(mode===2?3:0))}
+function syncIncrementa(){
+ if(!s.retail)return;
+ function update(p){
+  if(p.category!==9)return;
+  if(p.peg===undefined){
+   const key=p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+   p.peg=/^incrementa.*(plan 1|basica)$/.test(key)?1:/^incrementa.*(plan 5|elite)$/.test(key)?2:0;
+   if(p.name==='Incrementa · Plan 1')p.name='Incrementa Básica';
+   if(p.name==='Incrementa · Plan 5')p.name='Incrementa Élite';
+  }
+  if(p.peg)p.top=marketCap(p.peg);
+ }
+ s.retail.plans.forEach(update);
+ for(const a of s.retail.accounts){
+  update(a.p);
+  if(a.p.peg)a.current=Math.min(a.current,a.p.top);
+ }
+}
+function capLine(p){return line(capOptions[p.peg||0],pct(p.top))}
 function initRetail(){
  if(!s.retail)s.retail={plans:initialCatalog(),accounts:[],serial:0};
+ syncIncrementa();
  if(!s.edu){
   s.edu={fund:1e7,grants:0,fees:0,received:1e7,events:[]};
-  if(!s.ended)s.pending.filter(x=>x.type===5).forEach(educationReview);
+ }
+ if(!s.ended&&!s.edu.threshold70){
+  s.edu.threshold70=true;
+  s.pending.filter(x=>x.type===5).forEach(educationReview);
  }
 }
 function productBalance(){return s.retail?sum(s.retail.accounts.map(a=>a.balance)):0}
@@ -673,23 +699,32 @@ function accountEditor(i){
  '<label class="field">Nombre<input id="savName" maxlength="40" value="'+esc(p.name)+'"></label>'+
  select('Categoría','savType',families,p.category)+group([field('Mínimo de apertura (L)','savOpen',p.open),field('Saldo mínimo mensual (L)','savMin',p.minimum)])+
  field('Tasa anual inicial (%)','savRate',p.rate,0,25,.01)+
- '<div id="savExtra">'+group([field('Aumento mensual en puntos','savStep',p.step||.25,.01,25,.01),field('Tasa anual máxima (%)','savTop',p.top||7,0,25,.01)])+'</div>'+
+ '<div id="savExtra">'+select('Seguimiento del máximo','savPeg',capOptions,p.peg||0)+group([field('Aumento mensual en puntos','savStep',p.step||.25,.01,25,.01),field('Tasa anual máxima (%)','savTop',p.top||7,0,25,.01)])+'</div>'+
  empty('Los cambios se aplican a nuevas aperturas. Las cuentas abiertas conservan sus condiciones.')+'<p id="error"></p>'+action('Guardar producto','saveDeposit',i));
  $('savType').onchange=()=>$('savExtra').hidden=+$('savType').value!==9;
  $('savType').onchange();
+ let fixed=p.top||7;
+ $('savTop').oninput=()=>{fixed=$('savTop').value};
+ $('savPeg').onchange=()=>{
+  const mode=+$('savPeg').value;
+  $('savTop').readOnly=!!mode;
+  $('savTop').value=mode?marketCap(mode):fixed;
+ };
+ $('savPeg').onchange();
 }
 function saveDeposit(i){
  const p={name:$('savName').value.trim(),category:value('savType'),open:value('savOpen'),minimum:value('savMin'),rate:value('savRate'),step:0,top:0};
  ensure(p.name,'Escribí el nombre del producto.');
  if(p.category===9){
-  p.step=value('savStep');p.top=value('savTop');
-  ensure(p.top>=p.rate,'La tasa máxima debe alcanzar la tasa inicial.');
+  p.step=value('savStep');p.peg=value('savPeg');p.top=p.peg?marketCap(p.peg):value('savTop');
+  ensure(p.peg||p.top>=p.rate,'La tasa máxima debe alcanzar la tasa inicial.');
  }
  s.retail.plans[i]=p;categoryFilter=p.category;
 }
 function openDeposit(i){
  const p=s.retail.plans[i],x=nextSaver(),cardAllowed=[7,8].includes(p.category);
  modal('Apertura · '+esc(p.name),line('Titular simulado',esc(x.name))+line('Mínimo de apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+
+ (p.category===9?capLine(p):'')+
  field('Depósito inicial (L)','firstDeposit',Math.max(p.open,p.minimum),p.open)+
  (p.category===4?field('Aporte cada mes (L)','recurring',500,1):'')+
  (p.category===7?field('Remesa mensual en US$','recurring',300,1,100000):'')+
@@ -713,7 +748,7 @@ function startDeposit(i){
   const x={...who,plan:choice-1,t:s.t,id:++lib.seq};
   cardId=x.id;lib.queue.push(x);issueCard(x,value('linkedLimit'));
  }
- s.retail.accounts.unshift({p:{...p},holder:who.name,id:++s.retail.serial,balance,low:balance,prior:balance,current:p.rate,recurring,cardId,last:0,flow:0,age:0});
+ s.retail.accounts.unshift({p:{...p},holder:who.name,id:++s.retail.serial,balance,low:balance,prior:balance,current:p.peg?Math.min(p.rate,p.top):p.rate,recurring,cardId,last:0,flow:0,age:0});
  s.cash+=balance;s.clients++;savingsTab=1;
 }
 function savingsClose(){
@@ -725,7 +760,7 @@ function savingsClose(){
   s.cash+=net;a.balance=round2(a.balance+net);
   const meets=a.low>=p.minimum;
   a.last=meets?round2(a.balance*a.current/1200):0;
-  if(p.category===9)a.current=meets&&a.low>=a.prior?Math.min(p.top,round2(a.current+p.step)):p.rate;
+  if(p.category===9)a.current=Math.min(p.top,meets&&a.low>=a.prior?round2(a.current+p.step):p.rate);
   a.prior=a.low;a.balance=round2(a.balance+a.last);a.low=a.balance;paid+=a.last;a.age++;
  }
  return paid;
@@ -734,7 +769,7 @@ function saverDetails(i){
  const a=s.retail.accounts[i],p=a.p;
  const cc=s.plastic.accounts.find(x=>x.id===a.cardId);
  modal(esc(p.name)+' · '+esc(a.holder),line('Saldo',cash(a.balance,2))+line('Mínimo registrado este mes',cash(a.low,2))+line('Mínimo exigido',cash(p.minimum))+line('Tasa anual vigente',pct(a.current))+
- (p.category===9?line('Máximo',pct(p.top))+line('Mínimo del mes anterior',cash(a.prior,2)):'')+
+ (p.category===9?capLine(p)+line('Mínimo del mes anterior',cash(a.prior,2)):'')+
  line('Último interés abonado',cash(a.last,2))+line('Último ingreso automático',cash(a.flow,2))+
  (cc?line('Tarjeta vinculada',esc(s.plastic.plans[cc.plan].name))+line('Límite',cash(cc.limit)):'')+
  field('Movimiento (L)','movement',500,1)+'<div class="row">'+action('Depositar','cashIn',i)+action('Retirar','cashOut',i,'')+action('Cerrar cuenta','closeDeposit',i,'danger')+'</div><p id="error"></p>');
@@ -746,20 +781,21 @@ function catalog(){
  if(savingsTab===1)return intro+card('Cuentas individuales',empty('El saldo mínimo del mes determina si la cuenta gana intereses. Los abonos se capitalizan al cierre.')+(r.accounts.length?table(['Titular','Producto','Saldo','Tasa anual','Último interés','Acción'],r.accounts.map((a,i)=>[esc(a.holder),esc(a.p.name),cash(a.balance,2),pct(a.current),cash(a.last,2),btn('Gestionar','saverDetails('+i+')')])):empty('Abrí una cuenta desde Productos.'))+btn('Volver al catálogo','savingsTab=0;render()'));
  const items=r.plans.map((p,i)=>({p,i})).filter(({p})=>categoryFilter===-1||p.category===categoryFilter);
  return intro+'<div class="spread section">'+select('Filtrar categoría','categoryList',['Todas',...families],categoryFilter+1)+btn('＋ Agregar producto','accountEditor('+r.plans.length+')','primary')+'</div>'+
- empty('Incrementa sube la tasa si el saldo mínimo mensual se mantiene o aumenta y cumple el mínimo exigido. Si baja, vuelve a la tasa inicial. Por debajo del mínimo no se pagan intereses ese mes.')+
+ empty('Los máximos de Incrementa Básica y Élite siguen el plazo fijo del mercado incluso en modo manual. La tasa aplicada nunca supera el máximo vigente. Incrementa sube la tasa si el saldo mínimo mensual se mantiene o aumenta y cumple el mínimo exigido. Si baja, vuelve a la tasa inicial. Por debajo del mínimo no se pagan intereses ese mes.')+
  group(items.map(({p,i})=>card(esc(p.name),pill(families[p.category])+line('Apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+line('Tasa anual',pct(p.rate))+
- (p.category===9?line('Aumento mensual',num(p.step,2)+' puntos')+line('Tasa máxima',pct(p.top)):[7,8].includes(p.category)?empty('Tarjeta de crédito opcional al abrir.'):'')+
+ (p.category===9?line('Aumento mensual',num(p.step,2)+' puntos')+capLine(p):[7,8].includes(p.category)?empty('Tarjeta de crédito opcional al abrir.'):'')+
  '<div class="row">'+action('Abrir','showDeposit',i)+btn('Editar','accountEditor('+i+')')+action('Eliminar','removeDeposit',i,'danger')+'</div>')),'calls');
 }
 
 
-function gradeTotal(x){return sum(x.grades.map(g=>Math.round(g*100)))}
+function gradeLabel(v){return num(v,Number.isInteger(v*1000)?3:4)+' %'}
+function gradeTotal(x){return sum(x.grades.map(g=>Math.round(g*1000)))}
 function gradeResult(x){
  const n=gradeTotal(x);
- return n>21000?1:n<20985?-1:0;
+ return n>=210000?1:-1;
 }
 function studyRecord(x,result){
- s.edu.events.unshift({id:x.folio,t:s.t,average:gradeTotal(x)/300,result,grant:result==='Aprobado'?x.amount:0});
+ s.edu.events.unshift({id:x.folio,t:s.t,average:gradeTotal(x)/3000,result,grant:result==='Aprobado'?x.amount:0});
  s.edu.events=s.edu.events.slice(0,120);
 }
 function educationReview(x){
@@ -767,7 +803,7 @@ function educationReview(x){
  const rule=gradeResult(x);
  if(rule<0){
   s.pending.splice(s.pending.indexOf(x),1);
-  s.rejections.unshift({month:s.t,folio:x.folio,name:x.name,why:'Promedio académico de '+pct(gradeTotal(x)/300)});
+  s.rejections.unshift({month:s.t,folio:x.folio,name:x.name,why:'Promedio académico de '+gradeLabel(gradeTotal(x)/3000)});
   studyRecord(x,'Rechazado');log('Educación · Rechazo por promedio · #'+x.folio);
  }else if(rule>0){
   try{approve(x,'Programa educativo');log('Educación · Aprobación automática · #'+x.folio)}
@@ -785,8 +821,8 @@ function trustView(){
  const e=s.edu;
  return card('Fideicomiso de Educación',empty('La Secretaría repone el fondo simulado hasta '+money(1e7)+' cada año. El fondo paga el 50 % de cada matrícula y tu banco financia el resto al 4 % fijo. La comisión de administración es del 8 % anual sobre el saldo, liquidada cada mes.')+
  group([line('Aportes acumulados',cash(e.received,2))+line('Saldo externo',cash(e.fund,2)),line('Becas desembolsadas',cash(e.grants,2))+line('Comisiones recibidas',cash(e.fees,2))])+
- empty('Promedio de las tres notas superior a 70 % para aprobar y menor a 69,95 % para rechazar. El intervalo intermedio requiere revisión. El desembolso exige saldo en el fondo, caja y solvencia suficientes.')+
- '<details><summary>Últimas decisiones · '+e.events.length+'</summary>'+table(['Mes','Expediente','Promedio','Decisión','Subsidio'],e.events.map(x=>[date(x.t),x.id,pct(x.average),esc(x.result),cash(x.grant)]))+'</details>','section');
+ empty('Decisión automática según el promedio de las tres notas. Se aprueba desde 70 % y se rechaza por debajo de 70 % sin redondear el promedio. El desembolso exige saldo en el fondo, caja y solvencia suficientes.')+
+ '<details><summary>Últimas decisiones · '+e.events.length+'</summary>'+table(['Mes','Expediente','Promedio','Decisión','Subsidio'],e.events.map(x=>[date(x.t),x.id,gradeLabel(x.average),esc(x.result),cash(x.grant)]))+'</details>','section');
 }
 function remainingShares(x){return x.owned||x.name===bankList[s.career.employer]?0:Math.max(0,1e6-x.held)}
 function absorb(x){
@@ -798,7 +834,7 @@ function absorb(x){
 }
 function validRetail(o){
  const numeric=(v)=>Number.isFinite(v)&&v>=0,check=(x,keys)=>x&&keys.every(k=>numeric(x[k]));
- const plan=p=>check(p,['open','minimum','rate','top','step'])&&typeof p.name==='string'&&Number.isInteger(p.category)&&!!families[p.category];
+ const plan=p=>check(p,['open','minimum','rate','top','step'])&&typeof p.name==='string'&&Number.isInteger(p.category)&&!!families[p.category]&&(p.peg===undefined||p.category===9&&[0,1,2].includes(p.peg));
  const r=o.retail,e=o.edu;
  if(r!==undefined&&(!r||!numeric(r.serial)||!Array.isArray(r.plans)||!r.plans.every(plan)||!Array.isArray(r.accounts)||!r.accounts.every(a=>check(a,['id','balance','low','prior','current','recurring','cardId','last','flow','age'])&&plan(a.p)&&typeof a.holder==='string')))return false;
  return e===undefined||check(e,['fund','grants','fees','received'])&&Array.isArray(e.events)&&e.events.every(x=>check(x,['id','t','average','grant'])&&typeof x.result==='string');
@@ -1845,14 +1881,14 @@ function act(kind, i = 0) {
       case 'approve':
         {
           let q = s.pending[i];
-          if(q.type===5){q.term=value('studyTerm');q.rate=4;}else{q.rate=value('offerRate');
+          if(q.type===5){ensure(gradeResult(q)>0,'Promedio insuficiente.');q.term=value('studyTerm');q.rate=4;}else{q.rate=value('offerRate');
           q.amount = value('authorized');}
           approve(q);
           message = 'Préstamo desembolsado a ' + q.name + ' por ' + native(q.amount);
           break;
         }
       case 'deny':
-        if(s.pending[i].type===5)studyRecord(s.pending[i],'Rechazado');
+        ensure(s.pending[i].type!==5,'Educación se evalúa automáticamente.');
         s.pending.splice(i, 1);
         message = 'Solicitud rechazada.';
         break;
