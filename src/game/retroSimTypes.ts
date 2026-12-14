@@ -664,7 +664,7 @@ export interface DailySimulationState {
   // Correo Empresarial Simulado Dentro del Juego
   simulatedEmails?: SimulatedEmail[];
   inGameEmails?: SimulatedEmail[];
-  corporateEmailAccounts?: any[];
+  corporateEmailAccounts?: { enterpriseEmail: string; personalEmail: string };
 
   // Garantías Reales Registradas (Casas, Terrenos, Locales, Maquinaria, etc.)
   realEstateCollaterals?: RealEstateCollateralItem[];

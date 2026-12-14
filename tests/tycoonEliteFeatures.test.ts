@@ -22,6 +22,14 @@ import {
 function createMockState(): DailySimulationState {
   const defaults = createInitialTycoonAdvancedState();
   return {
+    constructionMaterials: [],
+    ownedMachinery: [],
+    machineryDealers: [],
+    materialManufacturerQuotes: [],
+    constructionOrders: [],
+    availableTenders: [],
+    activeWorks: [],
+    completedWorksHistory: [],
     currentDay: 5,
     currentMonth: 1,
     currentYear: 2026,

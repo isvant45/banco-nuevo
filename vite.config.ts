@@ -5,6 +5,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    root: path.resolve(import.meta.dirname, 'banca-del-valle'),
+    build: { outDir: path.resolve(import.meta.dirname, 'dist'), emptyOutDir: true },
+    publicDir: false as const,
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

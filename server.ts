@@ -175,14 +175,14 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Aureo Bank Sim] Servidor activo en puerto ${PORT}`);
+    console.log(`[Banca del Valle] Servidor activo en puerto ${PORT}`);
   });
 
   server.on('error', (err: any) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`[Aureo Bank Sim] Puerto ${PORT} en uso, esperando liberación...`);
+      console.error(`[Banca del Valle] Puerto ${PORT} en uso, esperando liberación...`);
     } else {
-      console.error('[Aureo Bank Sim] Error en servidor:', err);
+      console.error('[Banca del Valle] Error en servidor:', err);
     }
   });
 }

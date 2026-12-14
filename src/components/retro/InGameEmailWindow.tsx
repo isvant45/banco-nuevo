@@ -19,7 +19,9 @@ const CATEGORY_LABELS: Record<InGameEmailCategory, { label: string; icon: string
   sar_tributario: { label: 'SAR e Impuestos', icon: '🏛️', color: 'bg-purple-100 text-purple-900 border-purple-300' },
   garantias: { label: 'Garantías Reales', icon: '🏠', color: 'bg-teal-100 text-teal-900 border-teal-300' },
   proyectos: { label: 'Proyectos y Obras', icon: '🏗️', color: 'bg-yellow-100 text-yellow-900 border-yellow-300' },
+  competidores_adquisiciones: { label: 'Competidores y M&A', icon: '🏢', color: 'bg-rose-100 text-rose-900 border-rose-300' },
   competidores_mna: { label: 'Competidores y M&A', icon: '🏢', color: 'bg-rose-100 text-rose-900 border-rose-300' },
+  sistema_avisos: { label: 'Avisos del Sistema', icon: '⚙️', color: 'bg-slate-100 text-slate-800 border-slate-300' },
   avisos_sistema: { label: 'Avisos del Sistema', icon: '⚙️', color: 'bg-slate-100 text-slate-800 border-slate-300' }
 };
 

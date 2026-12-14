@@ -48,7 +48,9 @@ const CATEGORY_LABELS: Record<EmailCategory, { label: string; icon: string; colo
   sar_tributario: { label: 'SAR & Solvencia Fiscal', icon: '📋', color: 'bg-red-100 text-red-900 border-red-300' },
   garantias: { label: 'Garantías Reales', icon: '🛡️', color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
   proyectos: { label: 'Proyectos y Licitaciones', icon: '🏗️', color: 'bg-teal-100 text-teal-900 border-teal-300' },
+  competidores_mna: { label: 'Competidores y M&A', icon: '🤝', color: 'bg-orange-100 text-orange-900 border-orange-300' },
   competidores_adquisiciones: { label: 'Competidores y M&A', icon: '🤝', color: 'bg-orange-100 text-orange-900 border-orange-300' },
+  avisos_sistema: { label: 'Avisos del Sistema', icon: '⚙️', color: 'bg-slate-100 text-slate-900 border-slate-300' },
   sistema_avisos: { label: 'Avisos del Sistema', icon: '⚙️', color: 'bg-slate-100 text-slate-900 border-slate-300' }
 };
 
