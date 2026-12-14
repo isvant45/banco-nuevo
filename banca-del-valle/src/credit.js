@@ -54,6 +54,7 @@ workflows.delegate=(id=0)=>{
 workflows.policyOff=id=>confirmValley('Desactivar versión',()=>byId(hub().policies,id).active=false);
 const isEducation=k=>k>=13&&k<22;
 function submitLoan(id,p){
+ assertCoreLimit(p.amount);
  const c=holder(id);
  ensure(p.term>p.grace,'La gracia debe ser menor al plazo.');
  if(isEducation(p.kind)){
@@ -65,24 +66,16 @@ function submitLoan(id,p){
  checkPerson(c);
  const risk=rating(c,p.kind,p.amount,p.pledge,p.rate,p.term);
  c.queries++;
- const r=hub().policies.find(x=>x.active&&x.kind===p.kind&&(!x.segment||x.segment===c.segment+1)&&x.min<=p.amount&&p.amount<=x.max&&risk.score>=x.low&&risk.score<=x.high&&
-  p.term<=x.term&&100*(risk.due+payment(p.amount,p.rate,p.term-p.grace))/(c.income+c.other)<=x.dti&&p.pledge*100>=x.ltv*p.amount&&risk.ead+p.amount<=x.exposure&&risk.pd*100<=x.risk&&risk.raroc*100>=x.returnMin);
+ const r=clientCreditRule(c,p,risk);
  const offer={...loanOfferDefaults,...hub().settings['offer'+p.kind]};
  checkTerms(p,c,risk,offer);
  const q={maker:s.ceo,offer,...initRate({...p,active:true}),id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
  hub().queue.unshift(q);
- if(q.action===0){try{if(q.deferred)sanction(q);else decideLoan(q,true)}catch(e){q.state='Pendiente';q.reason=e.message}}
- if(q.action===1)q.state='Rechazada';
- if(q.action===4)q.amount=round2(q.amount*.8);
- if(q.action===5)q.term=Math.min(360,q.term+12);
- if(q.action===6)q.rate=Math.min(45,q.rate+1);
+ evaluateDeskCredit(q,risk);
  return q;
 }
-function decideLoan(q,yes){
- ensure(q.state==='Pendiente'||q.state==='Autorizada','Ya procesada.');
- if(q.state==='Autorizada')ensure(dayNo()<=q.expiry,'Autorización expirada.');
- else if(yes&&q.deferred){sanction(q);return}
- if(!yes){q.state='Rechazada';return}
+function checkDisbursement(q){
+ assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
  const destination=q.destination?bankAccount(q.destination):null;
@@ -91,6 +84,16 @@ function decideLoan(q,yes){
   ensure(s.cash+hub().cb>=(totalDeposits()+q.amount)*reg.reserve/100,'No alcanza el encaje.');
  }
  ensure(s.cash>=(destination?0:q.amount)+(q.offer?.processing||0),'Fondos insuficientes para el contrato.');
+ ensure((q.deskScore??Math.round(500+q.score*3.5))>=500,'Puntaje insuficiente.');
+ ensure((destination||s.cash-q.amount>=totalDeposits()*reg.reserve/100)&&capital()>=(credit()+q.amount+stocks()*1.5)*reg.solvency/100,'Liquidez o solvencia insuficiente.');
+ return {c,destination};
+}
+function decideLoan(q,yes){
+ ensure(q.state==='Pendiente'||q.state==='Autorizada','Ya procesada.');
+ if(q.state==='Autorizada')ensure(dayNo()<=q.expiry,'Autorización expirada.');
+ else if(yes&&q.deferred){sanction(q);return}
+ if(!yes){q.state='Rechazada';return}
+ const {c,destination}=checkDisbursement(q);
  post('Previo a desembolso');
  const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.deskScore??Math.round(500+q.score*3.5),!!destination);
  if(destination)transactionLine(destination,q.amount,'Desembolso #'+x.folio);
@@ -116,10 +119,10 @@ workflows.resolveLoan=id=>{
  const q=byId(hub().queue,id);
  form('Revisión de expediente',{yes:choice('Resolución',['Aprobar','Rechazar']),document:choice('Documentación y garantías verificadas',yesNo)},p=>{
  ensure(p.yes||p.document,'Verificá el expediente para desembolsar.');decideLoan(q,!p.yes);
- },line('Acción recomendada',catalogues.actions[q.action])+line('Puntaje',num(q.score,4))+line('Cuota de referencia',L(payment(q.amount,q.rate,q.term-q.grace)))+empty(esc(q.reason||'')));
+ },(q.proposal?line('Propuesta pendiente',q.proposal.amount?L(q.proposal.amount):q.proposal.term?q.proposal.term+' meses':pct(q.proposal.rate))+empty('La resolución se aplica a la solicitud original. Para cambiar las condiciones, ingresá una nueva solicitud.'):'')+line('Acción recomendada',catalogues.actions[q.action])+line('Puntaje',num(q.score,4))+line('Cuota de referencia',L(payment(q.amount,q.rate,q.term-q.grace)))+empty(esc(q.reason||'')));
 };
 function delegationPage(){
- return panel('Facultades y excepciones',command('Nueva regla','delegate',0,'primary')+command('Tarifario','loanOffer')+btn('Exportar políticas','downloadPolicies()')+btn('Importar políticas','importPolicies()')+
+ return panel('Mesa de crédito',command('Ejecutar Crédito y Riesgos','coreRun',0,'primary')+link('Ver responsables y bitácora',42))+panel('Facultades y excepciones',command('Nueva regla','delegate',0,'primary')+command('Tarifario','loanOffer')+btn('Exportar políticas','downloadPolicies()')+btn('Importar políticas','importPolicies()')+
  empty('Los intervalos fuera de los límites configurados se envían al jugador. Las políticas desactivadas conservan su versión.')+
  rowsOf('Versión|Producto|HNL|Puntaje|Nivel|Resolución|Gestión',hub().policies,x=>[x.id,catalogues.loans[x.kind],L(x.min)+' – '+L(x.max),x.low+' – '+x.high,catalogues.levels[x.level],catalogues.actions[x.action],command('Duplicar','delegate',x.id)+(x.active?command('Desactivar','policyOff',x.id):'Inactiva')]))+
  panel('Solicitudes por titular',link('Solicitar desde clientes',29)+rowsOf('Titular|Producto|Importe|Tasa|Puntaje|Autoridad|Acción|Estado',hub().queue,q=>[esc(holder(q.client).name),catalogues.loans[q.kind],L(q.amount),pct(q.rate),num(q.score,3),catalogues.levels[q.level],catalogues.actions[q.action],q.state==='Pendiente'?command('Resolver','resolveLoan',q.id):q.state==='Autorizada'?command('Desembolsar','disburse',q.id):esc(q.state)]));

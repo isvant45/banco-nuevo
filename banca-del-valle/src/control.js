@@ -150,6 +150,7 @@ function merchantLedger(){
 }
 
 function emergencyDraw(v,term){
+ assertCoreLimit(v);
  const free=freeSecurity(term);
  const collateral=Math.ceil(v*100/.75)/100;
  ensure(v>0&&v<=Math.max(0,capital()*.25-totalOf(s.debts,x=>x.emergency?x.amount:0)),'Excede el cupo de contingencia.');

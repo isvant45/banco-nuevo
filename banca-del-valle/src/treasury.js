@@ -17,6 +17,7 @@ function deal(p){
  ensure(p.kind>=15||p.kind<7||s.level>=2,'La inversión avanzada requiere licencia 2.');
  ensure(p.kind!==18||p.collateral<=freeSecurity(Math.ceil(p.days/30))&&p.collateral>=p.face*spot,'Reporto sin garantía suficiente en bonos o reserva.');
  const amount=round2(p.face*spot),premium=[25,26].includes(p.kind)?0:amount;
+ assertCoreLimit(amount);
  if(p.auction)ensure(borrow?p.rate>=yieldAt(p.kind,p.days):p.rate<=yieldAt(p.kind,p.days),'Oferta fuera de la tasa de corte.');
  if(borrow){ensure(debt()+premium+Math.abs(ledgerExtension().funding)<=3*capital(),'Excede la capacidad de deuda.');s.cash+=premium}
  else{ensure(s.cash-premium-p.fee>=totalDeposits()*simReg().reserve/100,'La colocación consumiría el encaje.');pay(premium)}
@@ -87,6 +88,7 @@ function treasuryPage(){
 function spotTrade(p){
  const m=hub().money[p.currency];ensure(p.currency&&p.qty>0,'Elegí divisa y monto.');
  const base=round2(p.qty*(p.currency===1?s.fx:m.spot)),earn=round2(base*p.spread/100);
+ assertCoreLimit(p.sell?round2(base+earn):base);
  if(p.currency===1){
   tradeFX(!p.sell,p.qty);collect(earn);return;
  }

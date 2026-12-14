@@ -1,5 +1,11 @@
 # Banca del Valle · informe de auditoría del simulador
 
+## Integración posterior del Laboratorio Core
+
+La actualización conserva la base auditada `41a9a5a`. Se ejecutaron 293 pruebas del repositorio, incluidas 79 del simulador. Las ocho nuevas cubren topes y cotización, cupo y vencimiento, revisión crediticia, pagos, reclamos y recomendaciones, encaje y presupuesto al recargar, 24 cierres conciliados y límites de autoridad. La huella SHA-256 del HTML de producción es `1190a574dea35a6b903658d17d3a9251cff3cbb7f8d8268000b84a938d0ee928`. El informe siguiente corresponde a la versión anterior.
+
+## Auditoría de la base
+
 14 de diciembre de 2026. Referencia anterior f79c4d6. La huella SHA-256 del HTML de producción probado es `e6d6d0eac4115d6ca4e5f66ac2738929cc18c8b290a25514c69e67fabf9b689c`. El despliegue de GitHub Actions identifica el commit publicado.
 
 ## Resultado y alcance

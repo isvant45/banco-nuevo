@@ -886,3 +886,106 @@ test('Diario de apertura, cierres y comprobantes conservan numeración y referen
  assert.equal(g.run('s.book.rows.every((row,i)=>row.id===s.book.seq-i)&&s.book.closed===0'),true);
  reconcile(g);
 });
+
+test('Tope inclusive en centavos y cotización fijada al reservar',()=>{
+ const g=game();
+ g.run(makeClient+`assertCoreLimit(5400000000);
+ const ord=queueTransfer({from:a.id,to:b.id,amount:300,kind:7,delay:0,reference:'FX1'});
+ authorize(ord);s.fx=26;finishOrder(ord)`);
+ assert.equal(g.run('ord.fxQuote'),27);
+ assert.equal(g.run('b.balance'),36300);
+ assert.throws(()=>g.run('assertCoreLimit(5200000000.01)'),/Máximo/);
+ assert.throws(()=>g.run('submitLoan(customer.id,{...application,amount:5200000000.01})'),/Máximo/);
+ assert.throws(()=>g.run("payrollBatch({a:0,batch:'N',items:'1=3000000000,2=3000000000'})"),/Máximo/);
+ assert.equal(g.run('a.reserved'),0);
+ reconcile(g);
+});
+
+test('Tarjeta valida cupo, captura, mínimo y vencimiento también en el motor',()=>{
+ const g=cardGame();
+ g.run('const tc=s.plastic.accounts[0];creditAction(tc,1,tc.limit)');
+ assert.equal(g.run('cardCapacity(tc)'),0);
+ assert.throws(()=>g.run('cardFinance(tc,{op:1,v:.01})'));
+ g.run('creditAction(tc,2,100);creditAction(tc,3,tc.authorized);post("Captura")');
+ assert.equal(g.run('cardCapacity(tc)===tc.limit-100'),true);
+ assert.throws(()=>g.run('creditAction(tc,6,101)'));
+ g.run('creditAction(tc,1,100);tc.authorizedUntil=dayNo();');
+ assert.throws(()=>g.run('creditAction(tc,2,100)'),/vencida/);
+ reconcile(g);
+});
+
+test('Riesgos reevalúa pendientes, escala una sola vez y separa autorización y desembolso',()=>{
+ const g=game();
+ g.run(makeClient+`const q=submitLoan(customer.id,{...application,deferred:1});
+ runCoreRole(0);runCoreRole(0);post('Apertura')`);
+ assert.equal(g.run("coreDesk().log.length"),1);
+ g.run(`registerRule({kind:0,segment:0,min:1,max:100000,low:0,high:100,term:48,dti:55,ltv:0,risk:40,returnMin:-100,exposure:2e5,level:1,action:0});
+ runCoreRole(0);runCoreRole(0)`);
+ assert.equal(g.run("q.state"),'Autorizada');
+ assert.equal(g.run("loansFor(customer.id).length"),0);
+ g.run("decideLoan(q,true);runCoreRole(0);post('Crédito')");
+ assert.equal(g.run("loansFor(customer.id).length"),1);
+ reconcile(g);
+});
+
+test('COO programa pagos internos y deja los externos pendientes de comprobante',()=>{
+ const g=game();
+ g.run(makeClient+`coreDesk().enabled=[2];
+ for(const to of [0,b.id])authorize(queueTransfer({from:a.id,to,reference:'O'+to,amount:100,kind:to?7:24,delay:0}));
+ walk(3);`);
+ assert.equal(g.run('b.balance'),36100);
+ assert.equal(g.run('hub().orders[1].held'),100);
+ assert.ok(g.run("coreDesk().log.some(r=>r.result==='En espera')"));
+ reconcile(g);
+});
+
+test('Cierre programado asigna reclamos y recomienda una vez por mes, incluso al recargar',()=>{
+ const g=game();
+ g.run(`coreDesk().enabled=[3,4];hub().claims.push({id:idNext(),kind:2,name:'Vera',day:dayNo(),closed:false,details:'Cargo'});
+ closeMonth();runCoreRole(3);runCoreRole(4)`);
+ assert.equal(g.run("hub().claims[0].coreAssigned.priority"),'Alta');
+ const copy=game(g.snapshot());
+ copy.run('runCoreRole(3);runCoreRole(4)');
+ assert.equal(copy.run('coreDesk().log.filter(r=>r.role===3).length'),2);
+ assert.equal(copy.run('coreDesk().log.filter(r=>r.role===4).length'),1);
+ reconcile(copy);
+});
+
+test('La deuda frena el reloj y el tope diario del CFO sobrevive a la recarga',()=>{
+ const g=game();
+ g.run("teller({action:0,where:0,amount:s.cash});cost(4e6);closeMonth();clockStart();clockStep(30)");
+ assert.equal(g.run('s.t===1&&s.day===1&&!!hub().run.stop'),true);
+ g.run("coreDesk().budget=500;runCoreRole(1)");
+ assert.equal(g.run('coreDesk().used??0'),0);
+ g.run('collect(Math.ceil(totalDeposits()*simReg().reserve/100)+1000);runCoreRole(1);runCoreRole(1)');
+ assert.equal(g.run('coreDesk().used'),500);
+ const copy=game(g.snapshot()),debt=copy.run('hub().unsettled');
+ copy.run('runCoreRole(1)');
+ assert.equal(copy.run('hub().unsettled'),debt);
+ copy.run('collect(hub().unsettled);clearUnsettled(hub().unsettled);walk(1)');
+ assert.equal(copy.run('s.day'),2);
+ reconcile(copy);
+});
+
+test('Veinticuatro cierres con cinco mesas mantienen el diario conciliado',()=>{
+ const g=game();
+ g.run('coreDesk().enabled=[0,1,2,3,4]');
+ for(let month=1;month<=24;month++){
+  g.run('walk(monthDays()+1-s.day)');
+  assert.equal(g.run('s.t'),month);
+  reconcile(g);
+ }
+ assert.equal(g.run('coreDesk().log.filter(r=>r.role===3).length'),24);
+});
+
+test('Comité y contrapropuestas no sustituyen una decisión del jugador',()=>{
+ const g=game();
+ g.run(makeClient+`registerRule({kind:0,segment:0,min:1,max:100000,low:0,high:100,term:48,dti:55,ltv:0,risk:40,returnMin:-100,exposure:2e5,level:8,action:0});
+ const q=submitLoan(customer.id,application);post('Registro');`);
+ assert.equal(g.run('q.state'),'Pendiente');
+ g.run('hub().policies[0].action=4;runCoreRole(0);runCoreRole(0)');
+ assert.equal(g.run('q.proposal.amount'),16000);
+ assert.equal(g.run('q.amount'),20000);
+ assert.equal(g.run('loansFor(customer.id).length'),0);
+ reconcile(g);
+});

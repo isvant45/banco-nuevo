@@ -72,7 +72,7 @@ const choice=(label,values,index=0)=>[label,values,index];
 const command=(title,code,id=0,style='')=>btn(title,"dispatchValley('"+code+"',"+id+")",style);
 const workflows={};
 let dialogTask=null,activeAction=null;
-function form(title,schema,fn,note='',submit='Confirmar'){
+function form(title,schema,fn,note='',submit='Confirmar',preview=null){
  const fields=Object.entries(schema).map(([k,[label,v,a,b,c]])=>{
   const id='op_'+k;
   if(Array.isArray(v))return select(label,id,v.map(esc),a);
@@ -80,7 +80,21 @@ function form(title,schema,fn,note='',submit='Confirmar'){
   return field(label,id,v,a,b,c);
  });
  dialogTask={schema,fn,title,action:activeAction};
- modal(esc(title),note+group(fields)+'<p id="error" role="alert"></p>'+btn(submit,'submitValley()','primary'));
+ const extras=preview?'<div class="corePreview"><output id="corePreview" role="status" aria-live="polite"></output><button id="maxCore" type="button" hidden>Usar máximo disponible</button></div>':'';
+ modal(esc(title),note+group(fields)+extras+'<p id="error" role="alert"></p>'+btn(submit,'submitValley()','primary'));
+ if(preview){
+  const update=()=>{
+   let result;
+   try{result=preview(readValley(schema))}catch(e){result={error:e.message}}
+   const out=$('corePreview'),button=$('maxCore');
+   out.textContent=result.error||result.text;out.dataset.error=String(!!result.error);
+   $('box').querySelector('button[onclick="submitValley()"]').disabled=!!result.error;
+   button.hidden=!(result.max>=.01&&(schema.v||schema.amount));
+   button.onclick=()=>{const el=$('op_v')||$('op_amount');el.value=result.max;update();el.focus()};
+  };
+  for(const k of Object.keys(schema))$('op_'+k).addEventListener('input',update);
+  dialogTask.previewUpdate=update;update();
+ }
  $('box').scrollTop=0;
 }
 function readValley(schema){
@@ -118,6 +132,7 @@ function submitValley(){
    const fields=Object.keys(dialogTask.schema).map(k=>['op_'+k,$('op_'+k).value]);
    dispatchValley(code,id);
    for(const [key,v] of fields)if($(key))$(key).value=v;
+   dialogTask.previewUpdate?.();
   }
   if($('error'))$('error').textContent=e.message;else notify(e.message);
  }
@@ -136,6 +151,10 @@ function ledgers(){
 function validValley(o){
  const h=o.valle;if(h===undefined)return true;
  if(!h||h.version!==1||!Number.isSafeInteger(h.serial)||h.serial<0||!Number.isSafeInteger(h.through)||h.through>serialDay(o.t,o.day,o))return false;
+ const d=h.coreDesk;
+ if(d!==undefined&&(!d||typeof d!=='object'||!Array.isArray(d.enabled)||d.enabled.some(i=>!Number.isInteger(i)||!coreRoles[i])||
+  !Array.isArray(d.log)||d.log.some(r=>!r||!coreRoles[r.role])||!Number.isInteger(d.batch)||d.batch<1||d.batch>100||
+  !Number.isFinite(d.budget)||d.budget<0||!Number.isFinite(d.used??0)||(d.used??0)<0))return false;
  const arrays='people terms tickets rates policies queue cases goods instruments orders merchants plastic staff sites projects ads subs owners covers trusts rules decisions incidents findings claims stats daily rep cohorts regulations money rivals macro ratesLog campaigns logs events flags'.split(' ');
  if(arrays.some(k=>!Array.isArray(h[k])))return false;
  if(!h.regulations.length||!h.profile||!h.money.length||!h.settings)return false;
@@ -143,7 +162,7 @@ function validValley(o){
  return finite(h)&&h.regulations.every(x=>x.reserve>=0&&x.reserve<=100&&x.solvency>0)&&h.money.every(x=>x.spot>0&&x.qty>=0&&/^[A-Z]{3,6}$/.test(x.code))&&
  arrays.every(k=>h[k].every(x=>x!=null&&(!Object.hasOwn(x,'id')||Number.isSafeInteger(x.id))))&&
  h.terms.every(x=>x.interest>=0&&o.retail.accounts.some(a=>a.id===x.account))&&
- h.orders.every(x=>x.held>=0)&&h.instruments.every(x=>Number.isFinite(x.value))&&h.rivals.every(x=>Number.isFinite(x.assets));
+ h.orders.every(x=>x.held>=0&&(x.fxQuote===undefined||Number.isFinite(x.fxQuote)&&x.fxQuote>0))&&h.instruments.every(x=>Number.isFinite(x.value))&&h.rivals.every(x=>Number.isFinite(x.assets));
 }
 // Historial local sin ampliar el JSON activo en cada movimiento.
 let vaultDB;
@@ -193,7 +212,8 @@ function advanceAux(today){
  const opening=capital(),before=s.cash,base=s.extra,spent=s.expense;
  for(const a of s.retail.accounts)if(a.conditions){a.balanceDays=(a.balanceDays||0)+1;a.balanceSum=(a.balanceSum||0)+a.balance}
  accrueTerms(today);markMarket(today);checkDelinquency();creditStatements(today);
- for(const o of h.orders)if(o.to&&o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
+ if(h.coreDesk?.enabled.includes(2))runCoreRole(2,today);
+ else for(const o of h.orders)if(o.to&&o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
  for(const m of h.merchants)merchantDay(m,today);
  for(const a of h.cases)if(a.state==='En curso'&&a.due<=today){
   const x=s.loans.find(x=>a.folio===x.folio);
@@ -216,6 +236,7 @@ function auxiliaryMonth(){
  for(const x of h.merchants)merchantClose(x);
  for(const a of s.retail.accounts)if(a.conditions)retailClose(a);
  evolve();peopleMonth();enterpriseMonth();autopilot();
+ for(const role of h.coreDesk?.enabled||[])if(role!==2&&role!==1)runCoreRole(role);
  if(h.profile.dynamic)eventCycle();
  post('Operaciones de fin de mes');
 }
@@ -280,6 +301,7 @@ function clockStep(days){
  while(days>0&&!s.ended){
   const step=h.flags.length?1:Math.min(days,monthDays()+1-s.day);
   walk(step);days-=step;
+  if(h.unsettled){reason='Pagá las obligaciones vencidas en Control de operaciones.';break}
   if(h.flags.length&&(reason=clockSignal(from)))break;
  }
  run.stop=reason||s.ended||'';

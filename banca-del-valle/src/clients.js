@@ -49,6 +49,7 @@ function clientsPage(){
 }
 workflows.cohort=()=>form('Captar una cohorte',{segment:choice('Segmento',catalogues.segments),n:integerField('Clientes',100,1,1e6),avg:amountField('Depósito por persona',1200,1),acquisition:amountField('Coste por alta',25)},p=>{
  ensure(s.clients+p.n<=1e6,'Máximo del modelo agregado de un millón.');
+ assertCoreLimit(round2(p.n*p.avg));
  s.clients+=p.n;s.dep[1]+=p.n*p.avg;s.cash+=p.n*p.avg;spend(p.n*p.acquisition);hub().cohorts.push(p);
 });
 const fixedDays=[7,15,30,60,90,120,180,270,360,365,540,720,1080,1800];
@@ -122,6 +123,7 @@ function openContract(id,data){
  const m=hub().money[p.currency||0];
  ensure(m,'Divisa no disponible.');
  if(p.physical){p.originalUnits=p.balance;p.balance=round2(p.balance*m.spot)}
+ assertCoreLimit(p.balance);
  p.signedRate=p.rate;p.signedDay=dayNo();
  ensure(p.balance>=p.minimum&&p.balance<=p.top,'Monto fuera del rango.');
  const peg=p.kind===15?1:p.kind===16?2:0;

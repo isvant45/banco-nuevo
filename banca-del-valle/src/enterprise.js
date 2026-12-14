@@ -211,7 +211,7 @@ function governancePage(){
  table(['Indicador','Valor','Mínimo','Cumplimiento'],auditChecks().map(([label,v,min])=>[label,num(v,2),num(min,2),v>=min?'Conforme':'Corregir']))+
  rowsOf('Jurisdicción|Desde|Capital|Solvencia|Encaje|Límite',h.regulations,x=>[esc(x.country),when(Math.max(1,x.from)),L(x.minimum),pct(x.solvency),pct(x.reserve),pct(x.limit)])+
  rowsOf('Hallazgo|Fecha|Multa|Plan|Estado',h.findings,x=>[esc(x.label),when(x.day),L(x.fine),esc(x.plan||''),x.closed?'Cerrado':command('Remediar','clearFinding',x.id)])+
- rowsOf('Titular|Detalle|Estado',h.claims,x=>[esc(x.name),esc(x.details),x.closed?esc(x.action):command('Resolver','resolveClaim',x.id)]))+
+ rowsOf('Titular|Detalle|Atención|Estado',h.claims,x=>[esc(x.name),esc(x.details),x.coreAssigned?esc(x.coreAssigned.owner)+' · '+esc(x.coreAssigned.priority)+' · '+when(x.coreAssigned.due):'Sin asignar',x.closed?esc(x.action):command('Resolver','resolveClaim',x.id)]))+
  mergerPanel()+panel('Consolidación · participación total',command('Constituir filial','sub')+command('Junta de accionistas','equity')+line('Tu voto',pct(s.ownership))+line('Reserva',L(h.restricted||0))+
  line('Activos consolidados',L(assets()+debtGroup))+line('Pasivos consolidados',L(liabilities()+debtGroup))+line('Patrimonio consolidado',L(capital()))+
  empty('Se sustituye la inversión de la matriz por los activos y la deuda externa de las filiales. Su resultado ya está en la valoración de la matriz.')+
@@ -278,7 +278,7 @@ function decisionTable(){
  return rowsOf('Fecha|Origen|Mandato|Máximo|Impacto|Resultado',hub().decisions,x=>[when(x.day),esc(x.who),autoOptions[x.op],L(x.v),L(x.impact),x.state==='Propuesta'?command('Autorizar','acceptDecision',x.id):esc(x.state)]);
 }
 function autoPage(){
- return panel('Centro de decisiones',command('Crear regla','rule',0,'primary')+empty('Se evalúa en cada cierre antes de distribuir utilidades. La prioridad menor se procesa primero. El límite aplica a cada ejecución.')+
+ return corePeoplePanel()+panel('Centro de decisiones',command('Crear regla','rule',0,'primary')+empty('Se evalúa en cada cierre antes de distribuir utilidades. La prioridad menor se procesa primero. El límite aplica a cada ejecución.')+
  rowsOf('Prioridad|Variable|Entonces|Alternativa|Límite|Estado',hub().rules,x=>[x.priority,measures[x.a],autoOptions[x.then],autoOptions[x.other],L(x.budget),command(x.enabled?'Suspender':'Reactivar','toggleRule',x.id)]))+
  panel('Ejecuciones y excepciones',decisionTable())+panel('Historial',ledgers());
 }

@@ -9,6 +9,17 @@ Abrí **Banca-del-Valle.html** (en el repositorio, **banca-del-valle/index.html*
 3. Revisá los saldos y las tasas. El libro comienza con los saldos recibidos. Conserva los informes anteriores sin inventar asientos retroactivos.
 4. Usá **Tiempo y partidas** para guardar tres copias locales. Al restaurar, importar o fundar otra entidad se guarda una copia de respaldo rotativa. Conservá también un archivo externo. El almacenamiento local tiene una cuota y se pierde al borrar datos del navegador.
 
+## Centro de mando
+
+Los accesos del inicio abren cuatro secciones de la misma partida. Se conserva la clave de guardado anterior.
+
+- **Responsables** permite ejecutar una mesa o activar su programación. Crédito y Riesgos revisa solicitudes según la política vigente. Las decisiones de comité o del jugador se escalan. Las contrapropuestas dejan intacto el importe solicitado. Un crédito con autorización separada se desembolsa desde Delegación de crédito.
+- **Finanzas** usa solo el excedente de caja sobre el encaje. Si hay obligaciones vencidas, el tiempo se detiene. Recuperá liquidez y ejecutá Finanzas o reanudá con esa mesa activa. El tope diario persiste al recargar. Podés pagar el resto manualmente en Control de operaciones.
+- **Operaciones** procesa órdenes internas autorizadas y revisa las externas cada día. Una orden externa requiere confirmación manual de la red simulada. **Mercadeo** recomienda sin cambiar tasas y **Asesoría** asigna prioridad y vencimiento a reclamos abiertos.
+- **Control de operaciones** reúne conciliación, reservas, compensación, devoluciones, saldos POS, primas y obligaciones. Los pagos de primas conservan el circuito de cobro y remisión de la auditoría.
+- **Transferencias** muestra el total por lote y el saldo previsto antes de reservar. El máximo por operación es el equivalente a USD 200 millones inclusive. Las órdenes conservan el cambio de registro. Pueden aplicarse límites menores por canal, producto, cupo o saldo.
+- **Tarjetas y cupos** muestra las retenciones y el disponible previsto. El primer año sigue gratis y alcanzar exactamente el mínimo de renovación exonera la membresía.
+
 ## Recorrido sugerido
 
 - Desde **Tiempo y partidas**, continuá con el banco actual o fundá otra entidad con capital, sede, participación accionaria, modelo y semilla configurables. La opción de fundación abre una partida nueva previa confirmación.
