@@ -36,7 +36,9 @@ const issuers = ['Banco Ceiba', 'Banco Litoral', 'Banco Prisma', 'Banco Norte', 
 const codes = ['CEIB', 'LITO', 'PRIS', 'NORT', 'ATLA', 'CUMB', 'CAFE', 'SOLR', 'MAYA', 'TRIO'];
 issuers.push(...["Banco Horizonte", "Banco Andes", "Banco Capital", "Banco Faro", "Banco Pac\u00edfico", "Banco Delta", "Banco Verde", "Banco Uni\u00f3n", "Financiera Impulso", "Financiera Nexo", "Financiera Ra\u00edces", "Financiera Progreso", "Financiera Solidez", "Financiera Avanza", "Financiera Nova", "Financiera Camino", "Financiera Puente", "Financiera Caribe", "Financiera Horizonte", "Financiera Integral", "Cementos Sierra", "Agro Palma", "Puertos del Sur", "Telecom Valle", "Salud Vital", "Supermercados Lima", "Hoteles Coral", "Aerol\u00ednea Brisa", "Ingenio Real", "Acero Centro", "Agua Clara", "Farmacias Alba", "Minerales Oro", "Seguros Fortaleza", "Frutas Tropicales", "Red Digital", "Gas del Norte", "Naviera Azul", "Motores Sierra", "Papel Centro", "Electro Hogar", "Turismo Bah\u00eda", "Rutas Express", "Alimentos Monte", "Cacao Real", "Maderas R\u00edo"]);codes.push(...["HORI", "ANDE", "CAPI", "FARO", "PACI", "DELT", "VERD", "UNIO", "IMPU", "NEXO", "RAIC", "PROG", "SOLI", "AVAN", "NOVA", "CAMI", "PUEN", "CARI", "FHOR", "INTE", "CEME", "PALM", "PUER", "TELE", "VITA", "LIMA", "CORA", "BRIS", "INGE", "ACER", "AGUA", "ALBA", "MINO", "SEGU", "FRUT", "REDD", "GASN", "NAVI", "MOTO", "PAPE", "ELEC", "BAHI", "RUTA", "ALIM", "CACA", "MADE"]);
 const names = ['Ana Mejía', 'Logística Cortés', 'Daniel Reyes', 'Sofía Cruz', 'Grupo Laurel', 'Marcos López', 'Taller Rivera', 'Elena Flores', 'Comercial Roble', 'Luis Santos', 'Marta Paz', 'Óscar Ríos', 'Alimentos Bosque', 'María García', 'Jorge Díaz', 'Julia Ochoa'];
-const key = 'valle-facultades-local-v1';
+// Pages mantiene el almacenamiento histórico. La copia portátil sigue aislada.
+const onPages=globalThis.location?.hostname==='isvant45.github.io'&&/^\/banco-nuevo(?:\/|$)/.test(globalThis.location.pathname);
+const key=onPages?'valle-gestion-4':'valle-facultades-local-v1';
 let page = 0,
   period = 12,
   series = 0,

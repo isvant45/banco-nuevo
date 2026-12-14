@@ -2,9 +2,9 @@
 
 Abrí **Banca-del-Valle.html** (en el repositorio, **banca-del-valle/index.html**) en un navegador moderno con JavaScript. Ese archivo contiene la aplicación y su código fuente. Funciona sin servidor ni instalación. No envía dinero ni se conecta a bancos reales. Las tasas, el riesgo y las decisiones regulatorias son supuestos educativos.
 
-## Edición local de facultades
+## Facultades y continuidad de partidas
 
-Esta copia usa almacenamiento independiente. **No se publicó**. Para trasladar una partida exportá la copia completa con historial en el origen e importala en este archivo. Conservá el respaldo en un lugar distinto. La clave local es `valle-facultades-local-v1` y el archivo histórico se guarda en `valle-archivo-laboratorio`. No se leen ni se sobrescriben las claves de la aplicación publicada.
+[GitHub Pages](https://isvant45.github.io/banco-nuevo/) usa las mismas claves de guardado y archivo histórico de la versión anterior, `valle-gestion-4` y `valle-archivo`. Abrí el juego en el mismo navegador y perfil para continuar. El HTML portátil sigue usando almacenamiento independiente. Para trasladar una partida, exportá la copia completa con historial en el origen e importala en el destino.
 
 En **Delegación de crédito** abrí Nueva regla, elegí responsable, moneda, vigencia, modo, límites y agenda. Probar simula la cola pendiente sin escribir. Guardar borrador no autoriza. Activar comienza una nueva versión. Las políticas heredadas ambiguas requieren revisión. La mesa rápida registra el expediente y deja la decisión en la bandeja. Una firma de Dirección y una segunda firma de Operaciones representan roles de una sola persona en el navegador.
 
