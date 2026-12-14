@@ -2,12 +2,14 @@
 
 Una sola aplicación integra las 36 áreas del diseño en 45 pantallas. Cada fila indica el alcance que se implementó y la evidencia disponible. «Probada» se refiere al recorrido indicado. «En desarrollo» identifica un modelo parcial o una verificación insuficiente. No se certifica que todas las combinaciones del diseño estén completas.
 
+Consultá la [verificación posterior a la auditoría](AUDITORIA.md) para ver las limitaciones actuales y los resultados de cada grupo.
+
 ## Resultados reproducibles
 
-- **M** · Motor. Node 22 ejecutó 40 pruebas del script real del HTML con un documento mínimo y almacenamiento aislado. Las 40 pasaron. Se verificaron asientos, mayores y auxiliares. Se llegó a los meses 1, 6, 12, 24, 60, 120 y 240 con una estrategia controlada que ajusta reputación. Una mala estrategia puede causar destitución.
+- **M** · Motor. Node 22 ejecutó 71 pruebas del script real del HTML con un documento mínimo y almacenamiento aislado. Las 71 pasaron. Se verificaron asientos, mayores y auxiliares. Se llegó a los meses 1, 6, 12, 24, 60, 120 y 240 con una estrategia controlada que ajusta reputación. Una mala estrategia puede causar destitución.
 - **N** · Navegador. Chromium con Playwright recorrió las 45 pantallas a 1280 y 390 píxeles en el HTML descargable y la compilación de producción. No detectó excepciones ni desbordamiento horizontal del documento. Se comprobó la sintaxis de las acciones en línea visibles en el DOM y se ejecutaron los recorridos de tests/bancaDelValle_browser.py. No se pulsó cada combinación posible. La prueba usó HTTP local. La política de Chromium bloqueó abrir file:// directamente.
 - **V** · Compatibilidad. Se creó una copia con un cierre y una tarjeta personalizada mediante el HTML anterior de Git. Los valores de todos los campos originales se conservaron tras recargar. Se repitió la comparación en dos cargas con tests/fixtures/valle-v4.json. No se manipuló una partida personal.
-- **R** · Repositorio. Las 254 pruebas de npm test, incluidas las 40 anteriores, pasaron sin omisiones. Pasaron la comprobación TypeScript, Vite para la ruta /banco-nuevo/, la comparación del HTML generado y git diff --check. El resultado de producción contiene un solo index.html.
+- **R** · Repositorio. Las 285 pruebas de npm test, incluidas las 71 anteriores, pasaron sin omisiones. Pasaron la comprobación TypeScript, Vite para la ruta /banco-nuevo/, la comparación del HTML generado y git diff --check. El resultado de producción contiene un solo index.html.
 
 ## Reglas obligatorias
 
@@ -58,7 +60,7 @@ Los archivos de la columna de implementación están en banca-del-valle/src. El 
 | 30 Sucesos | En desarrollo | economy.js, eventos con probabilidades, impacto y respuesta | M choques y quiebra correctos, N abre historial | Falta forzar cada evento y su respuesta |
 | 31 Panel | Probada | layout.html, app.js y reports.js, navegación y análisis | N dos anchos, tema, búsqueda, XML para Excel y PNG correctos | Sin teléfono físico ni auditoría completa de accesibilidad |
 | 32 Tiempo | Probada | Núcleo y platform.js, civil, 30/360, pausas e informe | M bisiesto y 240 meses, N pausa por autorización en avance de 24 meses | Feriados limitados y contratos mensuales. El ensayo largo usa cierres controlados |
-| 33 Persistencia | Probada | Núcleo, app.js y platform.js, copias, gzip, JSON e IndexedDB | V migración, N restauración e importación correctas | Archivo local histórico separado de la partida, cuotas del navegador |
-| 34 Arquitectura | En desarrollo | Diez módulos, generación HTML, trabajador y control de escritura | M reversión y cohortes, R compilación correcta | Sin prueba de carga de un millón de contratos ni concurrencia distribuida |
+| 33 Persistencia | Probada | Núcleo, app.js y platform.js, copias, gzip, JSON e IndexedDB | V migración, N restauración e importación correctas | La copia completa incluye IndexedDB. Persisten los límites de almacenamiento del navegador |
+| 34 Arquitectura | En desarrollo | Once módulos, generación HTML, trabajador y control de escritura | M reversión y cohortes, R compilación correcta | Sin prueba de carga de un millón de contratos ni concurrencia distribuida |
 | 35 Verificación | En desarrollo | tests/bancaDelValle.test.ts, fixture y prueba de navegador | M, N, V y R aprobadas en los entornos indicados | Pendientes todos los botones en cada estado, dispositivos físicos y apertura file:// |
 | 36 Entrega | Probada | build.mjs, guía, matriz, código y pruebas | R compara el HTML con sus fuentes | Sin publicación externa. Los pendientes anteriores siguen vigentes |

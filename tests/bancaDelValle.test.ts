@@ -523,3 +523,366 @@ test('Una orden fallida revierte también las partidas del diario',()=>{
  assert.throws(()=>g.run(`atomic('Exceso',()=>{cost(s.cash+1);post('Exceso')})`));
  assert.equal(g.snapshot(),before);
 });
+
+const goldCredit=makeClient+`
+ const origin=account(0,{balance:100000,mode:0});
+ const cash0=s.cash,capital0=capital();
+ const q=submitLoan(customer.id,{...application,mode:0,term:24,feePct:0,insurance:0,upfront:0,destination:origin.id,deferred:1});
+ decideLoan(q,true);decideLoan(q,true);
+ const loan=s.loans.find(v=>v.folio===q.folio);
+`;
+
+test('Oro 1 · depósito, desembolso, ACH confirmado y pago propio con recarga',()=>{
+ const g=game();
+ g.run(goldCredit);
+ assert.equal(g.run('origin.balance'),120000);
+ assert.equal(g.run('s.cash===cash0&&capital()===capital0'),true);
+ assert.equal(g.run('s.book.rows.find(x=>x.ref==="D"+origin.id).lines.cash'),10000000);
+ g.run(`const o=queueTransfer({reference:'O-1',kind:24,amount:1000,delay:0,from:origin.id,to:0})`);
+ assert.equal(g.run('spendable(origin)'),119000);
+ assert.throws(()=>g.run('authorize(o,o.maker)'));
+ g.run('authorize(o)');
+ assert.equal(g.run('s.book.bal.settling'),-100000);
+ assert.equal(g.run('s.cash===cash0'),true);
+ assert.throws(()=>g.run("finishOrder(o,'TEST')"));
+ g.run("s.desk.hour=10;finishOrder(o,'ACK-1')");
+ assert.equal(g.run('s.cash===cash0-1000&&s.book.bal.settling===0'),true);
+ assert.throws(()=>g.run("finishOrder(o,'ACK-1')"));
+ g.run('payFromAccount(loan,origin)');
+ assert.equal(g.run('origin.balance'),118058.53);
+ assert.equal(g.run('loan.amount'),19258.53);
+ assert.equal(g.run('s.book.rows[0].lines.interest'),-20000);
+ assert.equal(g.run('s.cash===cash0-1000&&capital()===capital0+200'),true);
+ assert.throws(()=>g.run('payFromAccount(loan,origin)'));
+ reconcile(g);
+ const copy=game(g.snapshot());
+ assert.equal(copy.state.book.seq,g.state.book.seq);
+ copy.run("const loan=loansFor(hub().people[0].id)[0];closeMonth()");
+ assert.equal(copy.run('loan.paid.length'),1);
+ reconcile(copy);
+});
+
+test('H01 · el libro rechaza operaciones incompletas incluso sin formulario',()=>{
+ const g=game(),seq=g.state.book.seq;
+ assert.throws(()=>g.run('entry("Inválido",{cash:50000})'));
+ assert.throws(()=>g.run('entry("Inválido",{cash:NaN})'));
+ assert.throws(()=>g.run('entry("Cerrado",{cash:10,issue:-10},-1)'));
+ assert.throws(()=>g.run('atomic("Sin origen",()=>s.cash+=500)'));
+ assert.equal(g.run('s.book.seq'),seq);
+ assert.equal(g.run('reconciled()'),true);
+});
+
+test('Oro 2 · H02 y H08 · tránsito, ventanas, recarga y devolución confirmada',()=>{
+ const g=game();
+ g.run(makeClient+`const order={reference:'EXT',kind:24,amount:1000,delay:0,from:a.id,to:0};
+ const o=queueTransfer(order);authorize(o);s.desk.hour=11;`);
+ assert.equal(g.run('paymentWindow(24,0,0).window'),14);
+ assert.equal(g.run('paymentWindow(25,0,0).window'),11);
+ g.run('walk(2)');
+ assert.equal(g.run('o.state'),'En procesamiento');
+ assert.throws(()=>g.run("finishOrder(o)"));
+ const copy=game(g.snapshot());
+ copy.run("const o=hub().orders[0];finishOrder(o,'R1');const baseCash=s.cash;reverseOrder(o)");
+ assert.equal(copy.run('baseCash===s.cash&&o.state==="Devolución solicitada"'),true);
+ assert.throws(()=>copy.run('reverseOrder(o)'));
+ copy.run("confirmRefund(o,'R2')");
+ assert.equal(copy.run('s.cash-baseCash'),1000);
+ assert.throws(()=>copy.run("confirmRefund(o,'R2')"));
+ reconcile(copy);
+});
+
+test('Receptor bloqueado devuelve tránsito y cancelar libera la retención',()=>{
+ const g=game();
+ g.run(makeClient+`const p={reference:'INT',kind:7,amount:250,delay:0,from:a.id,to:b.id};
+ const first=queueTransfer(p);reverseOrder(first);
+ const second=queueTransfer({...p,reference:'INT2'});authorize(second);b.blocked=true;finishOrder(second)`);
+ assert.equal(g.run('spendable(a)===36000&&second.state==="Devuelta"&&!a.reserved'),true);
+ reconcile(g);
+});
+
+test('H03 · USD efectivo y equivalente HNL tienen contrapartidas diferentes',()=>{
+ const g=game();
+ g.run(makeClient+`const start=s.cash;const dollar=account(0,{currency:1,physical:1,balance:1000});`);
+ assert.equal(g.run('s.cash===start&&usdPosition()===1000&&dollar.units===1000&&dollar.balance===27000'),true);
+ g.run("const other=account(0,{currency:1,balance:2700});s.fx=28;markMarket(dayNo());post('Revaluación')");
+ assert.equal(g.run('dollar.balance===28000&&other.balance===2800&&other.units===100&&s.cash===start+2700'),true);
+ assert.equal(g.run('s.carry'),-100);
+ reconcile(g);
+});
+
+test('H04 · misma semana, siete días independientes y una recarga intermedia',()=>{
+ const a=game(),b=game(a.snapshot());
+ a.run('walk(7)');b.run('for(let n=0;n<3;n++)walk(1)');
+ const c=game(b.snapshot());
+ c.run('for(let n=0;n<4;n++)walk(1)');
+ assert.deepEqual(JSON.parse(c.snapshot()),JSON.parse(a.snapshot()));
+});
+
+test('H05 y H12 · identidad única, autorización sensible y autonomía apagada',()=>{
+ const g=game();
+ g.run(makeClient+"customer.auto=0;peopleMonth()");
+ assert.equal(g.run('a.balance'),36000);
+ g.run("const person={name:'Persona',taxNumber:'AA-123',sensitive:true,income:500,expenses:100};const x=enroll(person)");
+ assert.throws(()=>g.run("enroll({...person,taxNumber:'aa 123'})"));
+ assert.throws(()=>g.run("editIdentity(customer,{taxNumber:'AA123'})"));
+ assert.throws(()=>g.run("approveIdentity(x,s.ceo,5)"));
+ assert.throws(()=>g.run('checkPerson(x)'));
+ g.run("approveIdentity(x,'Cumplimiento',2);checkPerson(x);walk(3)");
+ assert.throws(()=>g.run("checkPerson(x)"));
+ reconcile(g);
+});
+
+test('H07 · primas pendientes, cobro, remisión y anulación sin doble pago',()=>{
+ const g=cardGame();
+ g.run("s.plastic.plans[0].insurance=200;closeMonth();const policyCard=s.plastic.accounts[0]");
+ assert.equal(g.run('policyCard.premiumDue===200&&s.book.bal.premiumDue===-20000&&s.book.bal.premiumReceivable===20000'),true);
+ g.run("const money0=s.cash;settlePremium(policyCard);remitPremium()");
+ assert.equal(g.run('s.cash===money0&&hub().premiumDue===0'),true);
+ assert.throws(()=>g.run('remitPremium()'));
+ g.run('closeMonth();settlePremium(policyCard,true)');
+ assert.equal(g.run('hub().premiumDue'),0);
+ reconcile(g);
+});
+
+test('H09 · POS reconoce red, comercio y retención antes de cobrar',()=>{
+ const g=game();
+ g.run(makeClient+`const m={id:idNext(),account:a.id,delay:0,active:true,pending:[],profit:0,sales:2200,returns:0};
+ hub().merchants.push(m);const cash0=s.cash;recognizeSale(m,dayNo(),2200,44,107.8,0);const lot=m.pending[0].lot`);
+ assert.equal(g.run('s.cash===cash0&&s.book.bal.networkDue===220000&&s.book.bal.tradeDue===-204820&&s.book.bal.retained===-10780'),true);
+ g.run("settleLot(m,lot,'RED-1')");
+ assert.equal(g.run("a.balance===38048.2&&s.cash===cash0+2200"),true);
+ assert.throws(()=>g.run("settleLot(m,lot,'RED-1')"));
+ g.run('releaseSales(m,31)');
+ assert.equal(g.run('a.balance'),38156);
+ reconcile(g);
+});
+
+test('H10 · fusión elimina la inversión e incorpora balance sin crear efectivo',()=>{
+ const g=game();
+ g.run("const x=s.stock[0];Object.assign(x,{held:510000,price:20,owned:true});post('Inversión',null,10200000);const cash0=s.cash;absorb(x)");
+ assert.equal(g.run('s.cash===cash0&&s.book.bal.mergedAssets>0&&s.book.bal.mergedDeposits<0&&x.held===0'),true);
+ assert.throws(()=>g.run('absorb(x)'));
+ reconcile(g);
+});
+
+test('H11 · déficit, deuda garantizada con recorte del 25 % y pago efectivo',()=>{
+ const g=game();
+ assert.throws(()=>g.run('emergencyDraw(10000,3)'));
+ assert.throws(()=>g.run('emergencyDraw(10000000,3)'));
+ g.run("s.bonds.push({name:'Tesoro',amount:40000,rate:6,term:12});pay(40000);post('Compra');emergencyDraw(30000,3)");
+ assert.equal(g.run('s.debts.at(-1).collateral'),40000);
+ assert.throws(()=>g.run('emergencyDraw(1,3)'));
+ reconcile(g);
+ const copy=game();
+ copy.run("cost(s.cash+6e6);closeMonth()");
+ assert.equal(copy.run('s.cash===0&&hub().unsettled>0&&s.debts.length===0'),true);
+ copy.run("collect(5000);const gap=hub().unsettled;clearUnsettled(5000)");
+ assert.equal(copy.run('round2(gap-hub().unsettled)'),5000);
+ reconcile(copy);
+});
+
+test('Planilla con importes individuales, repetición y conflicto de lote',()=>{
+ const g=game();
+ g.run(makeClient+`const d=account();const lot={a:0,batch:'P001',items:b.id+'=90,'+d.id+'=210.50'};
+ payrollBatch(lot);payrollBatch(lot)`);
+ assert.equal(g.run('a.reserved'),300.5);
+ assert.equal(g.run('hub().orders.length'),2);
+ assert.throws(()=>g.run("payrollBatch({...lot,items:b.id+'=12'})"));
+ g.run("for(const o of hub().orders){authorize(o);finishOrder(o)}");
+ assert.equal(g.run('b.balance===36090&&d.balance===36210.5'),true);
+ reconcile(g);
+});
+
+test('Calendario civil, fin de semana y feriado trasladan órdenes a día hábil',()=>{
+ const g=game();
+ g.run('Object.assign(hub().profile,{civil:true,year:2027})');
+ assert.equal(g.run('paymentWindow(24,0,0).due'),4);
+ assert.equal(g.run('paymentWindow(25,0,1).due'),4);
+ assert.equal(g.run('paymentWindow(25,0,3).window'),8);
+ g.run('s.desk.hour=18;s.day=4');
+ assert.equal(g.run('paymentWindow(25,0,0).due'),5);
+});
+
+test('Arqueo con diferencia espera segunda firma, conserva fecha y autor',()=>{
+ const g=game();
+ g.run(`teller({where:2,action:0,amount:10000});post('Ventanilla');
+ teller({where:2,action:2});teller({where:2,action:3,amount:9990})`);
+ assert.equal(g.run('hub().till'),10000);
+ assert.throws(()=>g.run('verifyTeller(s.ceo)'));
+ g.run("verifyTeller('Supervisor')");
+ assert.equal(g.run("s.book.rows[0].actor==='Supervisor'&&s.book.rows[0].valueDay===1&&s.book.rows[0].lines.expense===1000"),true);
+ assert.throws(()=>g.run("verifyTeller('Supervisor')"));
+ reconcile(g);
+});
+
+test('Bases 360 y 365, pignoración y tasa de contrato protegida',()=>{
+ const g=game();
+ g.run(makeClient+`const fixed=account(28,{balance:10000,rate:12,mode:0,tax:0});
+ const actual=account(28,{balance:10000,rate:12,base:1,mode:0,tax:0});
+ accountOperation(fixed,2,0);s.base=8;reviewRates();`);
+ assert.throws(()=>g.run('accountOperation(fixed,4,0)'));
+ g.run("accountOperation(fixed,2,0);for(let i=1;i<=31;i++)accrueTerms(i);post('Intereses')");
+ assert.equal(g.run("fixed.balance"),10100);
+ assert.equal(g.run("actual.balance"),10098.63);
+ reconcile(g);
+});
+
+test('Adjudicación de expediente nuevo conserva el bien hasta la subasta',()=>{
+ const g=game();
+ g.run(goldCredit+`Object.assign(loan,{arrears:1,executionMonth:2,pledge:10000,recoveryPct:60,senior:900,legalCost:100});closeMonth()`);
+ assert.equal(g.run('hub().goods.at(-1).value'),5000);
+ assert.equal(g.run('s.desk.losses.at(0).balance'),15000);
+ assert.equal(g.run('s.loans.includes(loan)'),false);
+ reconcile(g);
+});
+
+test('Expediente autorizado caduca y el límite de concentración impide el desembolso',()=>{
+ const g=game();
+ g.run(makeClient+`const q=submitLoan(customer.id,{...application,deferred:1});decideLoan(q,true);
+ simReg().limit=.01;`);
+ assert.throws(()=>g.run("decideLoan(q,true)"),/límite/);
+ g.run("walk(32)");
+ assert.equal(g.run("q.state"),'Expirada');
+ assert.throws(()=>g.run('decideLoan(q,true)'));
+ reconcile(g);
+});
+
+test('Corte congelado, captura parcial y expiración del remanente',()=>{
+ const g=cardGame();
+ g.run("const tc=s.plastic.accounts[0];tc.manual=true;creditAction(tc,1,1000);creditAction(tc,2,200);post('Captura');creditStatements(8);creditStatements(20)");
+ assert.equal(g.run('tc.authorized'),0);
+ assert.equal(g.run('tc.statement.min'),10);
+ g.run("creditAction(tc,4,10);post('Pago')");
+ assert.equal(g.run('tc.cuts[0].min===10&&tc.statement.min===0'),true);
+ reconcile(g);
+});
+
+test('Conflicto de almacenamiento entre pestañas conserva la escritura ajena',()=>{
+ const g=game();
+ g.snapshot();
+ g.run("localStorage.setItem(key,'otra versión');s.ceo='Cambio';save()");
+ assert.equal(g.run("preventOverwrite&&localStorage.getItem(key)==='otra versión'"),true);
+});
+
+test('Contracargo de lote sin abono elimina obligaciones y no genera caja',()=>{
+ const g=game();
+ g.run(makeClient+`const m={id:idNext(),account:a.id,delay:1,active:true,pending:[],profit:40,sales:2000,returns:0};
+ hub().merchants.push(m);const cash0=s.cash;recognizeSale(m,dayNo(),2000,40,60,0);settleLot(m,m.pending[0].lot,'C01',true)`);
+ assert.equal(g.run('m.pending.length===0&&s.cash===cash0&&s.book.bal.networkDue===0&&s.book.bal.retained===0&&s.book.bal.tradeDue===0'),true);
+ reconcile(g);
+});
+
+test('Actualización f79c4d6 · conserva saldo, tarifas y ACH pendiente sin autoliquidar',()=>{
+ const raw=readFileSync(new URL('./fixtures/valle-f79c4d6.json',import.meta.url),'utf8');
+ const g=game(raw);
+ assert.deepEqual(JSON.parse(g.snapshot()),JSON.parse(raw));
+ g.run("walk(2)");
+ assert.equal(g.run('hub().orders[0].held'),1000);
+ const copy=game(g.snapshot());
+ copy.run("finishOrder(hub().orders[0],'ANT-1')");
+ assert.equal(copy.run('s.book.bal.settling'),0);
+ reconcile(copy);
+});
+
+test('H06 · exoneración inclusiva en centavos con membresía de L 600',()=>{
+ for(const v of [9999.99,10000,10000.01]){
+  const g=cardGame();
+  g.run("s.plastic.plans[0].fee=600");
+  for(let t=0;t<12;t++)assert.equal(g.run('cardClose().fees'),0);
+  g.state.plastic.accounts[0].spent=v;
+  assert.equal(g.run('cardClose().fees'),v<10000?600:0);
+ }
+});
+
+test('BCH-TR liquida en bruto y el rechazo reintegra sin retirar efectivo',()=>{
+ const g=game();
+ g.run(makeClient+`const start=s.cash;const order={amount:1000,delay:0,kind:25,from:a.id,to:0};
+ const first=queueTransfer({...order,reference:'RT1'});authorize(first);s.desk.hour=8;
+ finishOrder(first,'ACK1');const next=queueTransfer({...order,reference:'RT2'});authorize(next)`);
+ assert.equal(g.run('first.steps.includes("Compensada")'),false);
+ assert.throws(()=>g.run('finishOrder(next,"ack1")'));
+ g.run("finishOrder(next,'ACK2',true)");
+ assert.equal(g.run('s.cash===start-1000&&a.balance===35000&&next.state==="Devuelta"'),true);
+ reconcile(g);
+});
+
+test('Plazo contratado en día hábil vence el lunes tras fin de semana',()=>{
+ const g=game();
+ g.run(makeClient+`hub().profile.civil=true;hub().profile.year=2027;s.day=4;
+ const d=account(26,{mode:0,rate:12,tax:0});const term=termOf(d);`);
+ assert.equal(g.run('term.until'),11);
+ g.run("const f=account(40,{days:5,mode:0,rate:12,tax:0});");
+ assert.equal(g.run('termOf(f).until'),11);
+ reconcile(g);
+});
+
+test('Cartera colocada en efectivo sin liquidez queda pendiente',()=>{
+ const g=game();
+ g.run(makeClient+`const req=submitLoan(customer.id,{...application,amount:20000,deferred:1});decideLoan(req,true);
+ const v=s.cash-100;s.cash-=v;hub().vault+=v;post('Traslado')`);
+ assert.throws(()=>g.run('decideLoan(req,true)'),/Fondos/);
+ assert.equal(g.run('req.state==="Autorizada"&&loansFor(customer.id).length===0'),true);
+ reconcile(g);
+});
+
+test('Mora identifica la primera cuota vencida y separa estimación de provisión',()=>{
+ const g=game();
+ g.run("const l=originate('X',1200,12,12,0,0,false,550);post('Crédito');Math.random=()=>0;closeMonth()");
+ assert.equal(g.run('l.missed.sequence===1&&l.missed.month===0&&l.missed.interest===12'),true);
+ assert.equal(g.run('l.provision'),200);
+ assert.notEqual(g.run('impairment(l).el'),200);
+ reconcile(g);
+});
+
+test('Cartera sintética diferenciada y trazabilidad de principal recuperado',()=>{
+ const g=game();
+ assert.match(g.run("analytics()"),/históricos sintéticos/);
+ g.run("const cap0=capital(),cash0=s.cash;const l=originate('X',3000,0,12,0,0,false,850);post('Desembolso')");
+ assert.equal(g.run('s.cash===cash0-3000&&capital()===cap0'),true);
+ g.run("modifyLoan(l.folio,0,3000);post('Recuperación')");
+ assert.equal(g.run("s.cash===cash0&&capital()===cap0&&!s.book.rows[0].lines.income"),true);
+ reconcile(g);
+});
+
+test('Saldos por divisa, posición corta y variación al revaluar el pasivo',()=>{
+ const g=game();
+ g.run(makeClient+`const base=capital();account(0,{currency:1,physical:1,balance:1000});
+ account(0,{currency:1,balance:2700});`);
+ assert.equal(g.run('fxRows()[0][7]===L(-2700)'),true);
+ g.run('s.fx=28;markMarket(dayNo());post("Cambio")');
+ assert.equal(g.run('fxRows()[0][7]===L(-2800)&&capital()===base-100'),true);
+ reconcile(g);
+});
+
+test('Vencimiento variable, precio contratado y expediente sin ingresos suficientes',()=>{
+ const g=game();
+ g.run(makeClient+`const fixed=account(28,{mode:0,rate:4});
+ const variable=account(28,{mode:1,rate:4});s.base=7.25;reviewRates()`);
+ assert.equal(g.run('fixed.current===4&&variable.current===7&&variable.conditions.signedRate===4'),true);
+ g.run('customer.income=100');
+ assert.throws(()=>g.run('submitLoan(customer.id,application)'),/endeudamiento/);
+ assert.equal(g.run('hub().queue.length'),0);
+ reconcile(g);
+});
+
+test('Orden sin liquidez y confirmación fuera de secuencia no afectan el depósito',()=>{
+ const g=game();
+ g.run(makeClient+`const order=queueTransfer({reference:"ILIQ",kind:24,from:a.id,to:0,amount:200,delay:0});
+ s.desk.hour=10`);
+ assert.throws(()=>g.run("finishOrder(order,'ACK')"));
+ g.run("authorize(order);teller({action:0,where:0,amount:s.cash-10});post('Traslado')");
+ assert.throws(()=>g.run("finishOrder(order,'ACK')"),/Sin caja/);
+ assert.equal(g.run("order.state==='En procesamiento'&&order.held===200&&s.cash===10&&a.balance===35800"),true);
+ reconcile(g);
+});
+
+test('Diario de apertura, cierres y comprobantes conservan numeración y referencias',()=>{
+ const g=game();
+ g.run(goldCredit);
+ assert.equal(g.run('s.book.rows.at(-1).lines.capital'),-1250000000);
+ assert.equal(g.run('s.book.rows[0].ref==="CR-"+loan.folio&&s.book.rows[0].actor==="Operaciones"'),true);
+ assert.equal(g.run('s.book.rows[0].lines.loans===2000000&&s.book.rows[0].lines["D"+origin.id]===-2000000'),true);
+ g.run("closeMonth()");
+ assert.equal(g.run('s.book.rows.every((row,i)=>row.id===s.book.seq-i)&&s.book.closed===0'),true);
+ reconcile(g);
+});

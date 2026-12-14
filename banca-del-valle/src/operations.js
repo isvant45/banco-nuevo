@@ -1,56 +1,114 @@
 function teller(p){
  const h=hub(),slot=['vault','atm','till'][p.where];
+ ensure(!h.pendingCount||p.where!==2&&p.action<2,'Revisá el arqueo pendiente.');
  if(p.action===0){pay(p.amount);h[slot]+=p.amount}
  if(p.action===1){ensure(h[slot]>=p.amount,'Efectivo insuficiente.');s.cash+=p.amount;h[slot]-=p.amount}
  if(p.action===2){ensure(!h.open,'Caja abierta.');h.open=true}
- if(p.action===3){ensure(h.open,'Abrí la caja antes del arqueo.');const v=p.amount-h.till;h.till=p.amount;h.open=false;if(v<0)s.expense-=v;else s.extra+=v}
+ if(p.action===3){ensure(h.open,'Abrí la caja antes del arqueo.');h.open=false;if(cents(p.amount)!==cents(h.till))h.pendingCount={amount:p.amount,before:h.till,maker:s.ceo,id:idNext(),branch:s.branches[0]}}
 }
 workflows.cashbox=()=>form('Traslado y arqueo',{action:choice('Acción',['Abastecer','Regresar a tesorería','Abrir ventanilla','Cerrar y arquear ventanilla']),where:choice('Destino del traslado',['Bóveda','Cajeros','Ventanilla']),amount:amountField('Importe o efectivo contado HNL',10000)},teller);
+function paymentWindow(kind,to,delay){
+ const start=dayNo()+delay,hour=delay?0:s.desk.hour;
+ if(to)return {due:start,window:0,rail:'Interna'};
+ const realtime=kind===25,slots=realtime?[Math.max(8,hour)]:[10,14,17];
+ const day=workingDay(start),window=slots.find(t=>t>=hour&&t<=(realtime?16:17));
+ const same=day===start&&window!==undefined;
+ return {due:same?day:workingDay(start+(day===start?1:0)),window:same?window:realtime?8:10,rail:realtime?'Bruta':'Compensación'};
+}
 function queueTransfer(p){
  const h=hub(),a=bankAccount(p.from),b=p.to?bankAccount(p.to):null;
- ensure(!h.orders.some(x=>x.reference===p.reference),'Referencia duplicada.');
+ const reference=p.reference.trim().toUpperCase();
+ ensure(reference&&!s.desk.operations.some(x=>x.reference?.toUpperCase()===reference)&&!h.orders.some(x=>x.reference.toUpperCase()===reference),'Referencia duplicada.');
  ensure(a!==b&&p.amount>0&&p.amount<=spendable(a),'Saldo no disponible o mismo destino.');
  ensure(!b||(!b.blocked&&!termOf(b)),'Destino restringido.');
- const o={...p,id:idNext(),day:dayNo(),due:workingDay(dayNo()+p.delay),state:'Pendiente',held:0,steps:['Creada','Pendiente']};
+ ensure(p.to||p.kind!==7,'Elegí una cuenta de destino interna.');
+ ensure(p.to||p.kind!==24||p.amount<=(h.settings.achLimit??1e6),'Excede el límite ACH simulado.');
+ const o={...p,reference,...paymentWindow(p.kind,p.to,p.delay),currency:'HNL',bank:p.to?s.name:bankList[p.receiver??0],
+  maker:s.ceo,id:idNext(),day:dayNo(),state:'Pendiente',held:0,steps:['Creada','Validada','Reserva','Pendiente']};
  a.reserved=round2((a.reserved||0)+p.amount);h.orders.unshift(o);return o;
 }
 function changeOrder(o,status){o.state=status;o.steps.push(status)}
-function authorize(o){
- ensure(o.state==='Pendiente','La orden ya cambió de estado.');
- const a=bankAccount(o.from);ensure(!a.blocked,'Cuenta bloqueada.');
+function authorize(o,actor='Control de pagos'){
+ ensure(o.state==='Pendiente'&&actor!==o.maker,'Orden procesada o sin segunda firma.');
+ const a=bankAccount(o.from);ensure(!a.blocked&&a.reserved>=o.amount,'Cuenta bloqueada o reserva incompleta.');
+ post('Antes de autorizar');
  a.reserved=round2(a.reserved-o.amount);transactionLine(a,-o.amount,'Orden #'+o.id);
- o.held=o.amount;changeOrder(o,'Autorizada');changeOrder(o,'En procesamiento');
+ o.approver=actor;o.held=o.amount;changeOrder(o,'Autorizada');changeOrder(o,'En procesamiento');
+ voucher('Orden a tránsito',o.reference,{['D'+a.id]:o.amount,settling:-o.amount},{actor});
 }
-function finishOrder(o){
- const b=o.to&&s.retail.accounts.find(a=>a.id===o.to);
- ensure(o.state==='En procesamiento','Orden no liquidable.');
- if(o.kind===5||o.to&&(!b||b.blocked||termOf(b)||b.balance+o.amount>(b.conditions?.top??Infinity))){
-  transactionLine(bankAccount(o.from),o.amount,'Devolución');changeOrder(o,'Devuelta');
- }else{
-  if(!b&&s.cash<o.amount)return;
-  changeOrder(o,'Compensada');
-  if(b)transactionLine(b,o.amount,'Abono #'+o.id);else pay(o.amount);
-  changeOrder(o,'Liquidada');
- }
- o.held=0;
+function finishOrder(o,receipt='',reject=false){
+ ensure(o.state==='En procesamiento'&&o.held===o.amount,'Orden no liquidable.');
+ const a=bankAccount(o.from),b=o.to&&s.retail.accounts.find(a=>a.id===o.to);
+ if(!o.to){
+  ensure(dayNo()>o.due||dayNo()===o.due&&s.desk.hour>=(o.window||0),'Aún no llegó la ventana de liquidación.');
+  receipt=receipt.trim().toUpperCase();ensure(receipt&&!hub().orders.some(x=>x.receipt===receipt||x.refund?.receipt===receipt),'Falta confirmación externa o está repetida.');
+  ensure(reject||s.cash>=o.amount,'Sin caja. Continúa en tránsito.');
+ }else ensure(dayNo()>=o.due,'Orden programada para otra fecha.');
+ post('Previo a compensación');
+ const failed=reject||o.kind===5||o.to&&(!b||b.blocked||termOf(b)||b.balance+o.amount>(b.conditions?.top??Infinity));
+ const target=failed?a:b;
+ if(target)transactionLine(target,o.amount,(failed?'Devolución':'Abono')+' #'+o.id);else pay(o.amount);
+ o.held=0;o.receipt=receipt;o.settled=dayNo();
+ if(!failed){if(!o.to)changeOrder(o,'Enviada');changeOrder(o,'Aceptada');if(o.rail!=='Bruta')changeOrder(o,'Compensada')}
+ changeOrder(o,failed?'Devuelta':'Liquidada');
+ voucher(o.state,o.reference,{settling:o.amount,[target?'D'+target.id:'cash']:-o.amount},{actor:o.to?'Compensación interna':'Red simulada'});
 }
 function reverseOrder(o){
  const a=bankAccount(o.from);
  if(o.state==='Pendiente'){a.reserved=round2(a.reserved-o.amount);changeOrder(o,'Cancelada');return}
- if(o.state==='En procesamiento'){transactionLine(a,o.amount,'Anulación');o.held=0;changeOrder(o,'Cancelada');return}
+ if(o.state==='En procesamiento'){
+  post('Previo a cancelación');transactionLine(a,o.amount,'Anulación');o.held=0;changeOrder(o,'Cancelada');
+  voucher('Cancelación',o.reference,{settling:o.amount,['D'+a.id]:-o.amount});return;
+ }
  ensure(o.state==='Liquidada','No se puede revertir.');
- if(o.to){const b=bankAccount(o.to);ensure(spendable(b)>=o.amount,'El receptor no dispone del importe.');transactionLine(b,-o.amount,'Reversión')}
- else s.cash+=o.amount;
- transactionLine(a,o.amount,'Reversión');changeOrder(o,'Revertida');
+ if(!o.to){
+  o.refund={id:idNext(),reference:'DEV-'+o.id,requested:dayNo(),original:o.id,amount:o.amount};
+  changeOrder(o,'Devolución solicitada');return;
+ }
+ const b=bankAccount(o.to);ensure(spendable(b)>=o.amount,'El receptor no dispone del importe.');
+ post('Previo a reversión');transactionLine(b,-o.amount,'Reversión');transactionLine(a,o.amount,'Reversión');changeOrder(o,'Revertida');
+ voucher('Reversión interna',o.reference,{['D'+b.id]:o.amount,['D'+a.id]:-o.amount});
+}
+function confirmRefund(o,receipt){
+ receipt=receipt.trim().toUpperCase();
+ ensure(o.state==='Devolución solicitada'&&o.refund?.original===o.id&&receipt.trim()&&!hub().orders.some(x=>x.receipt===receipt||x.refund?.receipt===receipt),'Devolución sin confirmar o duplicada.');
+ const a=bankAccount(o.from);post('Previo a confirmación');
+ o.refund.receipt=receipt;o.refund.day=dayNo();s.cash+=o.amount;
+ transactionLine(a,o.amount,'Devolución '+o.refund.reference);changeOrder(o,'Revertida');
+ voucher('Devolución externa confirmada',o.refund.reference,{cash:o.amount,['D'+a.id]:-o.amount},{actor:'Red simulada'});
+}
+workflows.networkAck=id=>{
+ const o=byId(hub().orders,id),refund=o.state==='Devolución solicitada';
+ form(refund?'Confirmar reintegro de otra entidad':'Respuesta de red simulada',{receipt:inputText('Folio externo único'),...refund?{}:{reject:choice('Resultado',['Confirmar liquidación','Rechazar'])}},p=>{
+  if(refund)confirmRefund(o,p.receipt);else finishOrder(o,p.receipt,p.reject);
+ },line('Orden '+esc(o.reference),L(o.amount))+line('Fecha y hora mínimas',when(o.due)+' · '+(o.window||0)+' h'));
+};
+function orderControls(o){
+ const cmd=(t,c)=>command(t,c,o.id);
+ return (o.state==='Pendiente'?cmd('Autorizar','authorize'):'')+
+ (['Liquidada','Pendiente','En procesamiento'].includes(o.state)?cmd(!o.to&&o.state==='Liquidada'?'Solicitar devolución':'Revertir','reverse'):'')+
+ (!o.to&&['En procesamiento','Devolución solicitada'].includes(o.state)?cmd('Respuesta de red','networkAck'):'');
+}
+workflows.payroll=()=>form('Planilla individual',{a:choice('Origen',acctNames()),batch:inputText('Referencia del lote'),items:inputText('Pares cuenta=importe separados por coma. Ej. 2=350,3=250')},payrollBatch);
+function payrollBatch(p){
+ const from=s.retail.accounts[p.a].id;
+ for(const item of p.items.split(',')){
+  const match=item.trim().match(/^(\d+)=(\d+(?:\.\d{1,2})?)$/);
+  ensure(match,'Usá cuenta=importe por destinatario.');
+  const to=Number(match[1]);ensure(to>0,'El lote exige un destino interno.');const reference=p.batch.toUpperCase()+'-'+to,amount=Number(match[2]);
+  const prev=hub().orders.find(x=>x.reference===reference);
+  if(prev){ensure(prev.amount===amount&&prev.from===from&&prev.to===to,'Referencia incompatible.');continue}
+  queueTransfer({from,to,reference,amount,kind:12,delay:0});
+ }
 }
 workflows.payOrder=()=>{
  ensure(s.retail.accounts.length,'Primero abrí una cuenta.');
- form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),auto:choice('Autorizar ahora',yesNo,1)},p=>{
+ form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),receiver:choice('Banco receptor externo',bankList),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),auto:choice('Autorizar ahora',yesNo,1)},p=>{
  const a=s.retail.accounts[p.a],receivers=p.b===s.retail.accounts.length+1?s.retail.accounts.filter(x=>x!==a):[s.retail.accounts[p.b-1]];
  ensure(receivers.length,'Agregá otros destinatarios.');
  for(const b of receivers){
   const o=queueTransfer({...p,reference:p.reference+(receivers.length>1?'-'+b.id:''),from:a.id,to:b?.id||0});
-  if(p.auto){authorize(o);if(dayNo()>=o.due)finishOrder(o)}
+  if(p.auto){authorize(o);if(o.to&&dayNo()>=o.due)finishOrder(o)}
  }
  },empty('Se reserva el saldo hasta autorizar. Elegí todas las demás cuentas para un lote de pagos iguales. Los depósitos de terceros se reciben en Depósitos.'));
 };
@@ -59,8 +117,8 @@ workflows.reverse=id=>confirmValley('Cancelar o revertir',()=>reverseOrder(byId(
 function ordersPage(){
  const h=hub();
  return panel('Caja y compensación',line('Bóveda / cajeros',L(h.vault)+' / '+L(h.atm))+line(h.open?'Ventanilla abierta':'Ventanilla cerrada',L(h.till))+
- command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+link('Cuentas',30)+
- rowsOf('Referencia|Canal|Origen|Destino|Fecha|Importe|Recorrido|Acción',h.orders,o=>[esc(o.reference),catalogues.orders[o.kind],o.from,o.to||'Externo',when(o.due),L(o.amount),esc(o.steps.join(' → ')),(o.state==='Pendiente'?command('Autorizar','authorize',o.id):'')+(['Liquidada','Pendiente','En procesamiento'].includes(o.state)?command('Revertir','reverse',o.id):'')]));
+ (h.pendingCount?command('Autorizar arqueo','verifyTeller'):'')+command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+command('Planilla individual','payroll')+empty('Red simulada en HNL. ACH por ventanas de 10, 14 y 17 h. BCH-TR bruto de 8 a 16 h. Las órdenes externas esperan confirmación. Para abono interno elegí una cuenta local.')+link('Cuentas',30)+
+ rowsOf('Referencia|Canal|Origen|Destino|Fecha|Importe|Recorrido|Acción',h.orders,o=>[esc(o.reference),catalogues.orders[o.kind],o.from,o.to||esc(o.bank||'Externo'),when(o.due)+' · '+(o.window||0)+' h',L(o.amount),esc([...o.steps,o.receipt,o.refund?.receipt].filter(Boolean).join(' → ')),orderControls(o)]))+settlementCycles();
 }
 workflows.merchant=()=>{
  ensure(s.retail.accounts.length,'Abrí la cuenta del comercio.');
@@ -79,11 +137,9 @@ function merchantDay(m,today){
   const gross=round2(count*m.ticket),returns=round2(gross*(randomValley()<.025?.08:0)),sales=gross-returns;
   const fee=round2(sales*m.fee/100),proc=round2(count*m.processing),reserve=round2((sales-fee)*m.reserve/100);
   m.sales+=sales;m.month+=sales;m.count+=count;m.returns+=returns;m.profit+=fee-proc;
-  m.pending.push({due:today+m.delay,v:round2(sales-fee-reserve)});if(reserve)m.pending.push({due:today+30,v:reserve});
-  collect(fee);cost(proc);
+  recognizeSale(m,today,sales,fee,reserve,proc);
  }
- for(const p of m.pending)if(p.due<=today){transactionLine(a,p.v,'Liquidación POS '+m.id);s.cash+=p.v}
- m.pending=m.pending.filter(p=>p.due>today);
+ releaseSales(m,today);
 }
 function merchantClose(m){
  if(!m.active)return;
@@ -115,9 +171,9 @@ workflows.cardTemplate=()=>form('Nueva categoría de crédito',{i:choice('Catego
 function creditAction(x,op,v){
  const p=s.plastic.plans[x.plan];x.authorized??=0;
  if(op===0)x.blocked=!x.blocked;
- if(op===1){ensure(!x.blocked&&x.balance+x.authorized+v<=x.limit,'Sin cupo disponible.');x.authorized+=v}
+ if(op===1){ensure(!x.blocked&&x.balance+x.authorized+v<=x.limit,'Sin cupo disponible.');x.authorized=round2(x.authorized+v);x.authorizedUntil=dayNo()+7}
  if(op===2){
-  ensure(!x.blocked&&v<=x.authorized,'Revisá autorización.');pay(v);x.authorized=round2(x.authorized-v);
+  ensure((!x.authorizedUntil||dayNo()<x.authorizedUntil)&&!x.blocked&&v<=x.authorized,'Revisá autorización.');pay(v);x.authorized=round2(x.authorized-v);
   x.balance=round2(x.balance+v);x.spent=round2(x.spent+v);cardPoints(x,p,v);spend(round2(v*(p.cashback||0)/100)+(p.processing||0));
  }
  if(op===3){ensure(v<=x.authorized,'Excede lo autorizado.');x.authorized=round2(x.authorized-v)}
@@ -133,7 +189,7 @@ workflows.operateCredit=id=>form('Autorización de tarjeta',{op:choice('Acción'
 function merchantPage(){
  return panel('Adquirencia',command('Afiliar comercio','merchant',0,'primary')+
  rowsOf('Comercio|Terminal|Ventas|Operaciones|Ticket|Devoluciones|Neto|Estado',hub().merchants,m=>[esc(m.name),catalogues.pos[m.type],L(m.sales),m.count,L(m.sales/Math.max(1,m.count)),L(m.returns),L(m.profit),m.active?command('Retirar','dropMerchant',m.id):'Baja']))+
- panel('Débito',command('Emitir débito','issueDebit')+rowsOf('N.º|Producto|Cuenta|Estado|Acción',hub().plastic,x=>[x.id,catalogues.debit[x.category],x.account,x.cancelled?'Cancelada':x.blocked?'Bloqueada':when(x.until),x.cancelled?'':command('Operar','debit',x.id)]))+
+ merchantLedger()+panel('Débito',command('Emitir débito','issueDebit')+rowsOf('N.º|Producto|Cuenta|Estado|Acción',hub().plastic,x=>[x.id,catalogues.debit[x.category],x.account,x.cancelled?'Cancelada':x.blocked?'Bloqueada':when(x.until),x.cancelled?'':command('Operar','debit',x.id)]))+
  panel('Autorizaciones de crédito',command('Nueva categoría','cardTemplate')+command('Emitir a cliente','assignCredit')+s.plastic.plans.map((p,i)=>command('Condiciones · '+esc(p.tier),'program',i)).join('')+link('Emisión y membresías',18)+rowsOf('Titular|Límite|Autorizado|Saldo|Mínimo|Vence|Estado|Acción',s.plastic.accounts,x=>[esc(x.name),L(x.limit),L(x.authorized||0),L(x.balance),L(x.statement?.min||0),x.statement?when(x.statement.due):'—',x.overdue?'Mora':x.blocked?'Bloqueada':'Activa',command('Operar','operateCredit',x.id)]));
 }
 workflows.assignCredit=()=>{
@@ -155,6 +211,7 @@ workflows.program=id=>{
 };
 function creditStatements(today){
  for(const x of s.plastic.accounts){
+  if(x.authorized&&x.authorizedUntil<=today){x.authorized=0;cardRecord(x,'Autorización vencida')}
   if(!x.manual)continue;
   const p=s.plastic.plans[x.plan];
   if(x.until&&today>=x.until)x.blocked=true;
@@ -166,6 +223,7 @@ function creditStatements(today){
   x.cutDay=today;
   const parts=totalOf(x.splits||[],a=>Math.min(a.remaining,a.payment));
   x.statement={due:workingDay(today+(p.grace??15)),start:x.balance,min:round2(Math.min(x.balance,Math.max(parts,x.balance*(p.minPay??5)/100)))};
+  (x.cuts??=[]).unshift({...x.statement,day:today});archiveOverflow(x.cuts,120,'cortes'+x.id);
   cardRecord(x,'Corte · vence '+when(x.statement.due)+' · mínimo '+L(x.statement.min));
  }
 }

@@ -69,7 +69,7 @@ function monetaryPage(){
   card('Reuniones',rowsOf('Cierre|PIB|IPC anual|Política|Ciclo',h.macro.slice().reverse(),x=>[date(x.t),pct(x.g),pct(x.inflation),pct(x.policy),catalogues.cycles[x.cycle]]))]);
 }
 workflows.reserves=()=>form('Reserva central',{side:choice('Movimiento',['Constituir','Liberar']),v:amountField('HNL',100000,.01)},({side,v})=>{
- if(!side)pay(v);else{ensure(v<=hub().cb,'Reserva insuficiente.');s.cash+=v}
+ if(!side)pay(v);else{ensure(v<=hub().cb&&v<=freeSecurity(10000),'Reserva insuficiente o comprometida.');s.cash+=v}
  hub().cb+=side?-v:v;
 });
 function rivalsPage(){

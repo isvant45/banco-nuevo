@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const read = f => readFileSync(new URL('./src/'+f,import.meta.url),'utf8');
-const modules=['core','platform','economy','clients','credit','treasury','operations','enterprise','reports','app'];
+const modules=['core','platform','economy','clients','credit','treasury','operations','enterprise','reports','control','app'];
 const code=modules.map(name=>'// '+name+'\n'+read(name+'.js')).join('\n');
 new Function(code);
 const html=read('layout.html').replace('/* MOTOR */',()=>code);

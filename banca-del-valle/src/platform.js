@@ -47,7 +47,7 @@ function initValley(){
 function ledgerExtension(){
  if(!hub())return {};
  const h=hub();
- return {vault:h.vault,atm:h.atm,till:h.till,cb:h.cb,goods:totalOf(h.goods,x=>x.value),branches:totalOf(h.sites,x=>x.book),
+ return {...additionalBalances(h),vault:h.vault,atm:h.atm,till:h.till,cb:h.cb,goods:totalOf(h.goods,x=>x.value),branches:totalOf(h.sites,x=>x.book),
   currencies:totalOf(h.money,(x)=>x.qty*x.spot),invested:totalOf(h.instruments,x=>x.borrow?0:x.value),
   funding:-totalOf(h.instruments,x=>x.borrow?x.value:0),subs:totalOf(h.subs,x=>x.equity),tax:-h.tax,
   accrual:-totalOf(h.terms,x=>x.interest)-totalOf(s.retail.accounts,a=>a.unpaid||0),settling:-totalOf(h.orders,x=>x.held||0)};
@@ -94,15 +94,15 @@ function readValley(schema){
 }
 function atomic(label,fn){
  ensure(!s.ended,'Mandato terminado.');
- const old=structuredClone(s),before=capital();
- try{
+ const before=capital();
+ return rollbackScope(()=>{
   const output=fn();
   ensure(Number.isFinite(capital())&&s.cash>=-.001&&capital()>0,'La operación agotaría la caja o el capital.');
   post(label);
-  ensure((s.book.bal.error||0)===(old.book.bal.error||0),'La operación no concilia con el diario.');
+  ensure(reconciled(),'La operación no concilia con el diario.');
   record(label,round2(capital()-before));
   return output;
- }catch(e){s=old;throw e}
+ });
 }
 function submitValley(){
  if(!dialogTask)return;
@@ -148,6 +148,7 @@ function validValley(o){
 // Historial local sin ampliar el JSON activo en cada movimiento.
 let vaultDB;
 function archive(type,id,data){
+ if(archiveQueue){archiveQueue.push([type,id,structuredClone(data)]);return}
  if(typeof indexedDB==='undefined'||!hub())return;
  const prefix=hub().origin??=(globalThis.crypto?.randomUUID?.()||String(Date.now()));
  if(!vaultDB)vaultDB=new Promise((resolve,reject)=>{
@@ -192,7 +193,7 @@ function advanceAux(today){
  const opening=capital(),before=s.cash,base=s.extra,spent=s.expense;
  for(const a of s.retail.accounts)if(a.conditions){a.balanceDays=(a.balanceDays||0)+1;a.balanceSum=(a.balanceSum||0)+a.balance}
  accrueTerms(today);markMarket(today);checkDelinquency();creditStatements(today);
- for(const o of h.orders)if(o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
+ for(const o of h.orders)if(o.to&&o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
  for(const m of h.merchants)merchantDay(m,today);
  for(const a of h.cases)if(a.state==='En curso'&&a.due<=today){
   const x=s.loans.find(x=>a.folio===x.folio);
@@ -207,7 +208,10 @@ function advanceAux(today){
 }
 function auxiliaryMonth(){
  const h=hub();
- while(h.through<serialDay(s.t,monthDays()))advanceAux(h.through+1);
+ while(h.through<serialDay(s.t,monthDays())){
+  s.day=h.through+2-serialDay(s.t,1);
+  advanceAux(h.through+1);
+ }
  for(const x of h.goods){const depreciation=round2(x.value*.01);x.value-=depreciation;s.expense+=depreciation;cost(500);x.cost+=500}
  for(const x of h.merchants)merchantClose(x);
  for(const a of s.retail.accounts)if(a.conditions)retailClose(a);
@@ -219,12 +223,12 @@ function archiveClose(){
  const h=hub(),r=s.reports[0],d=h.daily[0];
  if(d){d.earned+=r.interest+r.fees+r.other+r.gain;d.cost+=r.paid+r.loss+r.operating+r.bonus;d.margin=capital()-d.opening;d.flow=s.cash-d.cash;d.assets=assets();d.loans=credit();d.dep=totalDeposits();d.capital=capital()}
  h.stats.push({t:s.t-1,assets:assets(),capital:capital(),deposit:totalDeposits(),credit:credit(),cash:s.cash,net:r.net,late:totalOf(s.loans,x=>x.arrears?x.amount:0),base:s.base,rate:s.dr[2],income:r.interest+r.fees+r.other+r.income+r.gain,expense:r.paid+r.loss+r.operating+r.expense+r.bonus});
- archive('cierres',s.t,{report:r,point:point()});
+ archive('cierres',s.t,{version:2,period:s.t-1,report:r,point:point(),balances:{...s.book.bal},lastEntry:s.book.seq});
 }
 function checkBalance(a,v,close=false){
  ensure(!a.blocked&&!a.pledged&&!termOf(a),'Cuenta bloqueada, a plazo o comprometida.');
  ensure(v>=-spendable(a)&&a.balance+v<=(a.conditions?.top??Infinity),'Saldo o límite insuficiente.');
- if(close)ensure(!hub().orders.some(x=>(x.from===a.id||x.to===a.id)&&['Pendiente','En procesamiento'].includes(x.state))&&!hub().merchants.some(x=>x.account===a.id&&(x.active||x.pending.length))&&!hub().plastic.some(x=>x.account===a.id&&!x.cancelled),'Hay compromisos pendientes.');
+ if(close)ensure(!hub().orders.some(x=>(x.from===a.id||x.to===a.id)&&['Pendiente','En procesamiento','Devolución solicitada'].includes(x.state))&&!hub().merchants.some(x=>x.account===a.id&&(x.active||x.pending.length))&&!hub().plastic.some(x=>x.account===a.id&&!x.cancelled),'Hay compromisos pendientes.');
 }
 // Un escritor por versión de la partida entre pestañas.
 let lastStored;
@@ -241,10 +245,14 @@ function validRelations(o){
  const h=o.valle;if(!h)return true;
  const clients=new Set(h.people.map(x=>x.id)),accounts=new Set(o.retail.accounts.map(x=>x.id));
  if(accounts.size!==o.retail.accounts.length||clients.size!==h.people.length)return false;
- if(!o.retail.accounts.every(a=>a.balance>=0&&(!a.client||clients.has(a.client))&&(a.frozen||0)+(a.reserved||0)<=a.balance+.001))return false;
+ if(!o.retail.accounts.every(a=>(!a.conditions?.currency||h.money[a.conditions.currency])&&a.balance>=0&&(!a.client||clients.has(a.client))&&(a.frozen||0)+(a.reserved||0)<=a.balance+.001))return false;
  if(!h.queue.every(q=>clients.has(q.client)&&catalogues.loans[q.kind]))return false;
  if(!o.loans.every(x=>!x.client||clients.has(x.client)))return false;
- const live=h.orders.filter(o=>o.state==='Pendiente'||o.state==='En procesamiento');
+ if((h.premiumDue||0)+.001<totalOf(o.plastic.accounts,x=>x.premiumDue||0)||(h.unsettled||0)<0)return false;
+ if(h.orders.some(x=>!Number.isSafeInteger(x.id)||!['Pendiente','En procesamiento','Devuelta','Liquidada','Cancelada','Revertida','Devolución solicitada'].includes(x.state)))return false;
+ const live=h.orders.filter(o=>['Pendiente','En procesamiento','Devolución solicitada'].includes(o.state));
+ if(new Set(h.orders.map(o=>o.id)).size!==h.orders.length||!h.orders.every(o=>o.amount>0&&o.held===(o.state==='En procesamiento'?o.amount:0)))return false;
+ if(o.retail.accounts.some(a=>cents(a.reserved||0)!==cents(totalOf(live.filter(x=>x.from===a.id&&x.state==='Pendiente'),x=>x.amount))))return false;
  if(!live.every(x=>accounts.has(x.from)&&(!x.to||accounts.has(x.to))))return false;
  if(h.merchants.some(m=>!Array.isArray(m.pending)||((m.active||m.pending.length)&&!accounts.has(m.account)))||h.plastic.some(x=>!x.cancelled&&!accounts.has(x.account)))return false;
  return h.instruments.every(x=>h.money[x.currency]&&x.face>0&&x.days>0)&&h.regulations.some(x=>x.from===0);

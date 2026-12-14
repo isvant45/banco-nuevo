@@ -62,13 +62,14 @@ function submitLoan(id,p){
   const x=s.pending[0];Object.assign(x,{name:c.name,client:id,grades:[p.a,p.b,p.c],term:Math.min(p.term,120),duration:Math.min(p.term,120)});
   educationReview(x);return x;
  }
+ checkPerson(c);
  const risk=rating(c,p.kind,p.amount,p.pledge,p.rate,p.term);
  c.queries++;
  const r=hub().policies.find(x=>x.active&&x.kind===p.kind&&(!x.segment||x.segment===c.segment+1)&&x.min<=p.amount&&p.amount<=x.max&&risk.score>=x.low&&risk.score<=x.high&&
   p.term<=x.term&&100*(risk.due+payment(p.amount,p.rate,p.term-p.grace))/(c.income+c.other)<=x.dti&&p.pledge*100>=x.ltv*p.amount&&risk.ead+p.amount<=x.exposure&&risk.pd*100<=x.risk&&risk.raroc*100>=x.returnMin);
  const offer={...loanOfferDefaults,...hub().settings['offer'+p.kind]};
  checkTerms(p,c,risk,offer);
- const q={offer,...initRate({...p,active:true}),id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
+ const q={maker:s.ceo,offer,...initRate({...p,active:true}),id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
  hub().queue.unshift(q);
  if(q.action===0){try{if(q.deferred)sanction(q);else decideLoan(q,true)}catch(e){q.state='Pendiente';q.reason=e.message}}
  if(q.action===1)q.state='Rechazada';
@@ -82,7 +83,7 @@ function decideLoan(q,yes){
  if(q.state==='Autorizada')ensure(dayNo()<=q.expiry,'Autorización expirada.');
  else if(yes&&q.deferred){sanction(q);return}
  if(!yes){q.state='Rechazada';return}
- const c=holder(q.client),reg=simReg();
+ const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
  const destination=q.destination?bankAccount(q.destination):null;
  if(destination){
@@ -90,10 +91,13 @@ function decideLoan(q,yes){
   ensure(s.cash+hub().cb>=(totalDeposits()+q.amount)*reg.reserve/100,'No alcanza el encaje.');
  }
  ensure(s.cash>=(destination?0:q.amount)+(q.offer?.processing||0),'Fondos insuficientes para el contrato.');
- const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,Math.round(500+q.score*3.5),!!destination);
+ post('Previo a desembolso');
+ const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.deskScore??Math.round(500+q.score*3.5),!!destination);
  if(destination)transactionLine(destination,q.amount,'Desembolso #'+x.folio);
+ q.approver??='Comité de crédito';q.executor='Operaciones';q.accepted=dayNo();
+ voucher('Desembolso de crédito','CR-'+x.folio,{loans:q.amount,[destination?'D'+destination.id:'cash']:-q.amount},{actor:q.executor});
  if(q.offer?.processing)spend(q.offer.processing);
- Object.assign(x,{offer:q.offer,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
+ Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
  Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;
  const fee=round2(q.amount*q.upfront/100);collect(fee);c.profit+=fee;
 }
@@ -101,6 +105,7 @@ workflows.requestLoan=id=>form('Solicitud · '+esc(holder(id).name),{kind:choice
  destination:choice('Desembolso',['Caja',...accountsFor(id).filter(a=>!termOf(a)).map(a=>'Cuenta '+a.id)]),deferred:choice('Momento',['Al aprobar','Autorización separada por 30 días'],1),
  method:choice('Método',methods),grace:integerField('Gracia',0,0,359),fullGrace:choice('Capitalizar intereses en gracia',yesNo),
  currency:choice('Moneda',hub().money.map(x=>x.code)),pledge:amountField('Avalúo de garantía'),upfront:amountField('Desembolso %',0,0,100),
+ executionMonth:integerField('Ejecución tras meses de mora',6,1,36),recoveryPct:amountField('Valor recuperable %',70,0,100),senior:amountField('Gravámenes anteriores'),legalCost:amountField('Coste de realización'),
  feePct:amountField('Administración anual %',0,0,100),insurance:amountField('Seguro mensual HNL'),taxRate:amountField('Impuesto sobre comisión %',0,0,100),
  ...rateFields(true),a:amountField('Educación · nota 1',70,0,100,.0001),b:amountField('Nota 2',70,0,100,.0001),c:amountField('Nota 3',70,0,100,.0001)},p=>{
  if(p.destination)p.destination=accountsFor(id).filter(a=>!termOf(a))[p.destination-1].id;
@@ -156,13 +161,13 @@ function scheduleRows(x){
 }
 workflows.contract=id=>{
  const x=s.loans.find(a=>a.folio===id);
- modal(esc(x.name),line('Método',methods[x.method||0])+table(['Mes','Inicial','Principal','Interés','Capitalizado','Seguro','Cargo','Impuesto','Cuota','Saldo'],scheduleRows(x))+
+ modal(esc(x.name),line('Método',methods[x.method||0])+line('Garantía neta',L(collateralValue(x)))+line('Provisión registrada',L(x.provision||0))+line('Pérdida esperada estimada',L(impairment(x).el))+(x.missed?line('Primera cuota impagada',x.missed.sequence+' · '+date(x.missed.month)):'')+table(['Mes','Inicial','Principal','Interés','Capitalizado','Seguro','Cargo','Impuesto','Cuota','Saldo'],scheduleRows(x))+
  rowsOf('Cierre|Capital pagado|Interés|Saldo',x.paid||[],a=>[date(a.t),L(a.principal),L(a.interest),L(a.amount)]));
 };
 function impairment(x,shock=1){
  const stage=x.arrears>=3?3:x.arrears||x.score<620?2:1;
  const pd=stage===3?1:1-(1-Math.min(1,riskOf(x)*shock))**Math.min(stage===1?12:x.term,x.term);
- const lgd=Math.max(0,x.amount-(x.pledge||0)*.7)/x.amount;
+ const lgd=Math.max(0,x.amount-collateralValue(x))/x.amount;
  return {stage,pd,lgd,el:round2(pd*lgd*x.amount/(1+x.rate/1200)**Math.min(x.term,12))};
 }
 function pursue(x,p){
@@ -197,7 +202,7 @@ workflows.sellGood=id=>{
  });
 };
 function collectionPage(){
- return panel('Cartera individual',command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+command('Gestionar','collectLoan',x.folio)]))+
+ return panel('Cartera individual',line('Primas de préstamo pendientes',L(hub().loanPremium||0))+(hub().loanPremium?command('Remitir primas','remitLoan'):'')+command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+(x.client&&!x.arrears&&x.serviced!==s.t?command('Pagar cuota','loanPayment',x.folio):'')+command('Gestionar','collectLoan',x.folio)]))+
  panel('Acciones de cobro',rowsOf('Crédito|Acción|Vence|Coste|Probabilidad|Estado',hub().cases,x=>[x.folio,catalogues.collections[x.op],when(x.due),L(x.charge),pct(x.chance*100),x.state]))+
  panel('Bienes recibidos',rowsOf('Origen|Bien|Valor neto|Costes|Acción',hub().goods,x=>[x.folio,catalogues.goods[x.type],L(x.value),L(x.cost),command('Subastar','sellGood',x.id)])+link('Recuperar castigos',22));
 }
@@ -231,7 +236,7 @@ function checkTerms(p,c,r,terms){
 }
 function sanction(q){
  ensure(q.state==='Pendiente','Resolución ya registrada.');
- q.state='Autorizada';q.expiry=dayNo()+30;
+ q.approver='Comité de crédito';q.state='Autorizada';q.expiry=dayNo()+30;
 }
 workflows.disburse=id=>{
  const q=byId(hub().queue,id);

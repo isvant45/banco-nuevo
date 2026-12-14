@@ -15,7 +15,7 @@ function deal(p){
  const h=hub(),borrow=p.kind>=18&&p.kind<=21,spot=h.money[p.currency].spot;
  ensure(p.face>0&&p.days>0&&p.fee>=0&&p.rate>=0,'Revisá monto y tasa.');
  ensure(p.kind>=15||p.kind<7||s.level>=2,'La inversión avanzada requiere licencia 2.');
- ensure(p.kind!==18||p.collateral<=bonds()+h.cb&&p.collateral>=p.face*spot,'Reporto sin garantía suficiente en bonos o reserva.');
+ ensure(p.kind!==18||p.collateral<=freeSecurity(Math.ceil(p.days/30))&&p.collateral>=p.face*spot,'Reporto sin garantía suficiente en bonos o reserva.');
  const amount=round2(p.face*spot),premium=[25,26].includes(p.kind)?0:amount;
  if(p.auction)ensure(borrow?p.rate>=yieldAt(p.kind,p.days):p.rate<=yieldAt(p.kind,p.days),'Oferta fuera de la tasa de corte.');
  if(borrow){ensure(debt()+premium+Math.abs(ledgerExtension().funding)<=3*capital(),'Excede la capacidad de deuda.');s.cash+=premium}
@@ -45,7 +45,9 @@ function markMarket(today){
   const diff=Math.max(next,.0001)-m.spot;
   s.carry+=diff*m.qty;
   for(const a of s.retail.accounts)if(a.conditions?.currency===i){
-   const change=round2(a.balance*diff/m.spot);if(change){transactionLine(a,change,'Revaluación');s.carry-=change}
+   a.units??=units(a.balance/m.spot);
+   const change=round2(a.units*(m.spot+diff)-a.balance);
+   if(change){transactionLine(a,change,'Revaluación');a.moves[0].rate=m.spot+diff;s.carry-=change}
   }
   for(const a of s.loans)if(a.currency===i){const v=round2(a.amount*diff/m.spot);a.amount+=v;s.carry+=v}
   m.spot+=diff;
@@ -76,7 +78,7 @@ function treasuryPage(){
   }
   if(!i||plus||minus)ladder.push([m.code,limit===Infinity?'Más de 5 años':limit+' días',num(plus,2),num(minus,2),num(plus-minus,2),num(plus*.9-minus*1.2,2)]);
  }
- return panel('Instrumentos y fondeo',command('Negociar','paper',0,'primary')+link('Inversiones bursátiles',7)+line('Curva a 7, 90, 360 y 1,800 días',[7,90,360,1800].map(d=>pct(yieldAt(0,d))).join(' · '))+
+ return contingencyPanel()+panel('Instrumentos y fondeo',command('Negociar','paper',0,'primary')+link('Inversiones bursátiles',7)+line('Curva a 7, 90, 360 y 1,800 días',[7,90,360,1800].map(d=>pct(yieldAt(0,d))).join(' · '))+
  rowsOf('Operación|Emisor|Moneda|Nominal|Cupón|Mercado|Vence|Duración años|Convexidad|Valor|Variación|Acción',h.instruments,x=>{
  const n=(x.due-dayNo())/360,y=yieldAt(x.kind,x.days)/100,d=n/(1+y*n);
  return [deals[x.kind],['Banco central','Tesoro',...bankList][x.issuer],currencyList()[x.currency],num(x.face,2),pct(x.rate),pct(y*100),when(x.due),num(d,3),num(2*d*d,3),L(x.value),L(x.value-x.principal),command('Liquidar','exitPaper',x.id)]
@@ -98,5 +100,5 @@ workflows.currency=()=>form('Nueva divisa',{code:inputText('Código en mayúscul
 });
 function internationalPage(){
  return panel('Posición internacional',command('Comprar o vender','spot',0,'primary')+command('Nueva divisa','currency')+command('Comercio y coberturas','paper')+
- table(['Divisa','HNL por unidad','Unidades','Reserva','Posición HNL','Impacto si +10 %'],hub().money.slice(1).map(m=>m.code==="USD"?{...m,spot:s.fx,qty:usdPosition()}:m).map(m=>[m.code,num(m.spot,4),num(m.qty,2),num(m.floor,2),L(m.qty*m.spot),L(.1*m.qty*m.spot)]))+link('Transferencias internacionales',35));
+ table(['Divisa','HNL por unidad','Efectivo','Depósitos','Cartera','Títulos netos','Neta','Posición HNL','Impacto si +10 %'],fxRows())+link('Transferencias internacionales',35));
 }
