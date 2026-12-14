@@ -1,3 +1,5 @@
+> Documento histórico de la versión pública anterior. La rama de facultades usa exoneración estricta y su informe de pruebas propio.
+
 # Protocolo de aceptación del núcleo
 
 Referencia inicial f79c4d6. Se fijan estos 100 controles antes de las correcciones, en el orden de la auditoría. Cada punto exige prueba reproducible con su expectativa y evidencia del flujo. Un caso sin verificación completa vale cero. La comparación de membresía sigue la instrucción expresa de exonerar al igualar. Ningún porcentaje permite compensar un movimiento crítico sin asiento, un descuadre, una duplicación, un abono no confirmado, una violación de facultades o una restauración fallida. La matriz mide controles funcionales del simulador.

@@ -22,7 +22,7 @@ function enterpriseGrowth(){
  return h.profile.dynamic?clamp((m.saving-90)*.0002+(m.g-3)*.0005+totalOf(h.events,e=>!e.resolved&&dayNo()-e.day<30*e.duration?e.confidence*.001:0),-.04,.04):0;
 }
 function enterpriseMonth(){enterpriseCosts();if(hub().profile.dynamic)s.base=round2(clamp(.8*s.base+.2*economy().target,2,12))}
-function autopilot(){for(const r of hub().rules)runRule(r)}
+function autopilot(){if(hub().paused)return;for(const r of hub().rules)runRule(r)}
 function candidate(role,n=0){
  const k=(s.t*5+role*17+n*7+31)%997;
  const experience=2+k%20,skill=55+k%43;
@@ -112,7 +112,7 @@ function enterpriseCosts(){
   x.history.unshift({t:s.t,output,salary:x.salary});x.history.length=Math.min(24,x.history.length);
   cost(x.salary);
   if(x.morale<35&&randomValley()<.15){h.staff.splice(h.staff.indexOf(x),1);record('Renuncia de '+x.name,0,'Personal')}
-  else if(x.auto&&s.t%x.frequency===0)propose(executiveAction(x),x.budget,x.name,x.auto===2);
+  else if(!h.paused&&x.auto&&s.t%x.frequency===0)propose(executiveAction(x),x.budget,x.name,x.auto===2);
  }
  let capacity=s.clients;
  for(const x of h.sites){
@@ -220,25 +220,26 @@ function governancePage(){
  rowsOf('Póliza|Ramo|Asegurado|Disponible|Indemnizado|Meses|Gestión',h.covers,x=>[x.id,catalogues.policy[x.kind],esc(x.name),L(x.cover-x.paid),L(x.paid),x.left,command('Reclamar','indemnity',x.id)])+
  rowsOf('Mandato|Titular|Patrimonio externo|Comisiones|Meses',h.trusts,x=>[catalogues.trust[x.type],esc(x.owner),L(x.balance),L(x.fees),x.left])+trustView());
 }
-const autoOptions=[...catalogues.auto,'Sin acción'];
-const measures=['Caja / depósitos %','Mora %','Solvencia %','Resultado mensual','Confianza','Variación de tasa','Empleados','Oficinas con pérdidas','Campañas deficitarias'];
+const autoOptions=[...catalogues.auto,'Sin acción','CFO · pagar vencido','Propuesta a Dirección'];
+const measures=['Caja / depósitos %','Mora %','Solvencia %','Resultado mensual','Confianza','Variación de tasa','Empleados','Oficinas con pérdidas','Campañas deficitarias','Caja libre HNL','Caja libre tras pagar HNL'];
 const comparators=['Mayor','Menor','Igual','Mayor o igual','Menor o igual','Entre'];
-function metricsNow(){
+function metricsNow(budget=0){
+ const free=round2(s.cash-totalDeposits()*simReg().reserve/100);
  const h=hub();
- return [s.cash/Math.max(1,totalDeposits())*100,totalOf(s.loans,x=>x.arrears?x.amount:0)/Math.max(1,credit())*100,ratio(),s.reports[0]?.net||0,s.trust,s.base-(h.macro.at(-2)?.policy??s.base),h.staff.length,h.sites.filter(x=>x.losses>=12).length,h.ads.filter(x=>x.months&&x.spent>x.revenue).length];
+ return [s.cash/Math.max(1,totalDeposits())*100,totalOf(s.loans,x=>x.arrears?x.amount:0)/Math.max(1,credit())*100,ratio(),s.reports[0]?.net||0,s.trust,s.base-(h.macro.at(-2)?.policy??s.base),h.staff.length,h.sites.filter(x=>x.losses>=12).length,h.ads.filter(x=>x.months&&x.spent>x.revenue).length,free,round2(free-Math.min(budget,h.unsettled||0))];
 }
 function compareOp(v,op,a,b){return [v>a,v<a,v===a,v>=a,v<=a,v>=a&&v<=b][op]}
 function executiveAction(x){return [6,5,11,7,3,8,8,6,3,0,2,4,5,1,0,3,3][x.role]??14}
 function perform(op,v){
+ assertCoreLimit(v);
  const h=hub();
  switch(op){
  case 0:ensure(s.dr[1]<25,'Tasa al tope.');s.dr[1]=Math.min(25,s.dr[1]+.1);break;
- case 1:case 2:{
-  const x=s.pending.find(a=>a.type!==5&&a.amount<=v&&a.score>=750&&capacity(a).left>=0);
-  ensure(x,'Sin solicitudes aptas.');approve(x,'Motor delegado');break;
- }
+ case 1:case 2:runCoreRole(0,dayNo(),2);break;
  case 3:{const x=s.loans.find(a=>a.managed&&a.arrears);ensure(x,'Sin mora individual.');pursue(x,{kind:0});break}
- case 4:ensure(v>0&&debt()+v<=capital()*3,'Fondeo fuera de límite.');s.debts.push({name:'Línea delegada',amount:v,rate:s.base+2.5,term:3});s.cash+=v;break;
+ case 4:throw Error('Solicitá una línea garantizada desde Tesorería.');
+ case 15:{const debt=h.unsettled;runCoreRole(1,dayNo(),3,s.desk.hour,v);ensure(h.unsettled<debt,'Sin deuda pagable o presupuesto');break}
+ case 16:throw Error('Revisá el caso en Dirección.');
  case 5:ensure(v>0&&s.cash-v>=totalDeposits()*.25,'Sin excedente.');pay(v);s.bonds.push({name:'Tesoro',amount:v,rate:s.base+1.5,term:6});break;
  case 6:ensure(v>=candidate(17).salary*.3,'Presupuesto de contratación insuficiente.');hirePerson(17);break;
  case 7:ensure(v>0,'Presupuesto vacío.');launchAd({type:2,budget:v,months:1,segment:h.profile.segment,city:h.profile.city});break;
@@ -254,28 +255,32 @@ function propose(op,v,who,execute){
  if(op===14)return;
  const h=hub(),x={id:idNext(),day:dayNo(),op,v,who,impact:0,state:'Propuesta'};
  h.decisions.unshift(x);archiveOverflow(h.decisions,300,'mandatos');
- if(execute){
+ if(execute&&op!==16){
  const before=capital();
- try{perform(op,v);x.state='Ejecutada';x.impact=capital()-before;post('Delegación · '+autoOptions[op])}
- catch(e){x.state=e.message}
+ try{inPreview(()=>{perform(op,v);post('Prueba');ensure(reconciled()&&s.cash>=0&&capital()>0,'Sin fondos o conciliación')})}
+ catch(e){x.state='Bloqueada · '+e.message;return}
+ perform(op,v);x.state='Ejecutada';x.impact=capital()-before;post('Delegación · '+autoOptions[op])
  }
 }
-function runRule(r){
- if(!r.enabled||dayNo()-r.last<r.wait)return;
- const m=metricsNow(),a=compareOp(m[r.a],r.op,r.v,r.top),b=compareOp(m[r.b],r.op2,r.v2,r.top2);
+function ruleAction(r){
+ const m=metricsNow(r.budget),a=compareOp(m[r.a],r.op,r.v,r.top),b=compareOp(m[r.b],r.op2,r.v2,r.top2);
  const test=r.logic===0?a:r.logic===1?a&&b:a||b;
- const action=test?r.then:r.other;
+ return test?r.then:r.other;
+}
+function runRule(r){
+ if(hub().paused||!r.enabled||dayNo()-r.last<r.wait)return;
+ const m=metricsNow(r.budget),action=ruleAction(r);
  if(action===14)return;
  propose(action,r.budget,'Regla '+r.id+' · '+measures[r.a]+' '+num(m[r.a],2),!r.approval);r.last=dayNo();
 }
 workflows.rule=()=>form('Automatización condicional',{a:choice('Si',measures),op:choice('Comparación',comparators),v:amountField('Valor',30,-1e10),top:amountField('Extremo superior',100,-1e10),
  logic:choice('Conexión',['Solo primera','Y','O']),b:choice('Segunda variable',measures),op2:choice('Comparación 2',comparators),v2:amountField('Valor 2',0,-1e10),top2:amountField('Extremo 2',100,-1e10),
  then:choice('Entonces',autoOptions,5),other:choice('En otro caso',autoOptions,14),budget:amountField('Límite HNL',50000),priority:integerField('Prioridad · 1 primero',1),wait:integerField('Espera en días',30,1,3650),approval:choice('Requiere aprobación',yesNo)},
- p=>{ensure((p.op!==5||p.v<=p.top)&&(p.op2!==5||p.v2<=p.top2),'Intervalo invertido.');hub().rules.push({...p,id:idNext(),last:-10000,enabled:true});hub().rules.sort((a,b)=>a.priority-b.priority)});
+ p=>{ensure((p.op!==5||p.v<=p.top)&&(!p.logic||p.op2!==5||p.v2<=p.top2),'Intervalo invertido.');hub().rules.push({...p,id:idNext(),last:-10000,enabled:true});hub().rules.sort((a,b)=>a.priority-b.priority)});
 workflows.toggleRule=id=>confirmValley('Cambiar estado',()=>{const r=byId(hub().rules,id);r.enabled=!r.enabled});
 workflows.acceptDecision=id=>confirmValley('Ejecutar propuesta',()=>{const x=byId(hub().decisions,id);ensure(x.state==='Propuesta','Decisión aplicada.');const before=capital();perform(x.op,x.v);x.impact=capital()-before;x.state='Autorizada'});
 function decisionTable(){
- return rowsOf('Fecha|Origen|Mandato|Máximo|Impacto|Resultado',hub().decisions,x=>[when(x.day),esc(x.who),autoOptions[x.op],L(x.v),L(x.impact),x.state==='Propuesta'?command('Autorizar','acceptDecision',x.id):esc(x.state)]);
+ return rowsOf('Fecha|Origen|Mandato|Máximo|Impacto|Resultado',hub().decisions,x=>[when(x.day),esc(x.who),autoOptions[x.op],L(x.v),L(x.impact),x.state==='Propuesta'&&x.op!==16?command('Autorizar','acceptDecision',x.id):esc(x.state)]);
 }
 function autoPage(){
  return corePeoplePanel()+panel('Centro de decisiones',command('Crear regla','rule',0,'primary')+empty('Se evalúa en cada cierre antes de distribuir utilidades. La prioridad menor se procesa primero. El límite aplica a cada ejecución.')+

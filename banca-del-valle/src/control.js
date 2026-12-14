@@ -149,7 +149,8 @@ function merchantLedger(){
  rowsOf('Tarjeta|Titular|Prima|Gestión',s.plastic.accounts.filter(a=>a.premiumDue),a=>[a.id,esc(a.name),L(a.premiumDue),command('Liquidar prima','premium',a.id)]));
 }
 
-function emergencyDraw(v,term){
+function emergencyDraw(v,term,authority){
+ ensure(authority==='Dirección','Falta autorización de Dirección.');
  assertCoreLimit(v);
  const free=freeSecurity(term);
  const collateral=Math.ceil(v*100/.75)/100;
@@ -157,7 +158,7 @@ function emergencyDraw(v,term){
  ensure(collateral<=free,'Garantía insuficiente tras el recorte del 25 %.');
  post('Previo a contingencia');
  const id=idNext();
- s.debts.push({id,name:'Línea garantizada del banco central',amount:v,term,rate:s.base+9,collateral,emergency:true});
+ s.debts.push({id,name:'Línea garantizada del banco central',amount:v,term,rate:s.base+9,collateral,emergency:true,authority});
  s.cash+=v;voucher('Desembolso garantizado','BC-'+id,{cash:v,debt:-v});
 }
 function clearUnsettled(v){
@@ -166,13 +167,13 @@ function clearUnsettled(v){
  post('Antes de pagar obligaciones');pay(v);h.unsettled=round2(h.unsettled-v);
  voucher('Pago de obligaciones vencidas','OB-'+idNext(),{cash:-v,unsettled:v});
 }
-workflows.emergency=()=>form('Línea garantizada',{v:amountField('Monto en HNL',10000,.01),term:integerField('Meses',3,1,12)},p=>emergencyDraw(p.v,p.term),
+workflows.emergency=()=>form('Línea garantizada',{v:amountField('Monto en HNL',10000,.01),term:integerField('Meses',3,1,12),approved:choice('Autorización de Dirección',yesNo)},p=>emergencyDraw(p.v,p.term,p.approved?'Dirección':'Sin autorización'),
  empty('Cupo global del 25 % del capital. Tasa de referencia más 9 puntos. Se admite el saldo en banco central y bonos con plazo suficiente al 75 % del nominal.'));
 workflows.arrearsPayment=()=>form('Liquidar obligaciones',{v:amountField('Pago HNL',hub().unsettled,.01)},p=>clearUnsettled(p.v));
 function contingencyPanel(){
  const h=hub(),enc=totalOf(s.debts,x=>x.collateral||0);
  return panel('Plan de contingencia',line('Obligaciones sin liquidar',L(h.unsettled||0))+line('Garantía comprometida',L(enc))+
- command('Solicitar línea garantizada','emergency')+(h.unsettled?command('Pagar obligaciones','arrearsPayment'):'')+link('Otras fuentes',8));
+ (h.fundingProposal?line('Faltante proyectado en '+date(h.fundingProposal.month),L(h.fundingProposal.gap)):'')+command('Solicitar línea garantizada','emergency')+(h.unsettled?command('Pagar obligaciones','arrearsPayment'):'')+link('Otras fuentes',8));
 }
 function mergerPanel(){
  return panel('Balances incorporados al grupo',empty('Las disponibilidades de la adquirida se muestran por separado. Se elimina el valor en bolsa de los títulos propios y se reconoce la participación de terceros.')+
@@ -181,19 +182,14 @@ function mergerPanel(){
 
 function deskLoan(){
  const destination=value('quickDestination'),account=destination?s.retail.accounts[destination-1]:null;
- const name=$('borrower').value.trim(),score=value('rating'),amount=value('principal');
- ensure(name&&score>=500,'Revisá el nombre y puntaje.');
+ const name=$('borrower').value.trim(),amount=value('principal');
+ ensure(name,'Revisá el nombre.');
  ensure(!account||account.client&&account.holder===name,'El titular debe coincidir con la cuenta de registro.');
  const c=account?holder(account.client):enroll({name,income:value('quickIncome'),expenses:value('quickExpenses'),wealth:0});
  const p={amount,rate:value('annual'),term:value('tenor'),grace:value('grace'),pledge:value('pledge'),kind:0,method:0,fullGrace:0,
- destination:account?.id||0,mode:0,ref:4,delta:0,min:0,max:45,delay:1,speed:100,limit:100,every:1,manual:0,upfront:0,feePct:0,insurance:0,taxRate:0,currency:0,deferred:1,deskScore:score};
+ destination:account?.id||0,mode:value('floating')?2:0,ref:4,delta:value('annual')-refRate(4),min:0,max:45,delay:1,speed:100,limit:100,every:1,manual:0,upfront:0,taxRate:0,currency:0,deferred:1,insurance:value('quickInsurance'),feePct:value('quickFee')};
  const q=submitLoan(c.id,p);
- if(q.state==='Pendiente'&&!q.rule)decideLoan(q,true);
- if(q.state!=='Autorizada')return 'Solicitud #'+q.id+' · '+q.state;
- decideLoan(q,true);
- const x=s.loans.find(v=>v.folio===q.folio);
- x.variable=!!value('floating');if(x.variable)delete x.pricing;
- return 'Crédito #'+x.folio+' · '+(account?'Cuenta '+account.id:'Caja');
+ return 'Solicitud #'+q.id+' · '+q.state+' · Delegación de crédito';
 }
 function payFromAccount(x,a){
  ensure(s.loans.includes(x)&&x.client&&a.client===x.client&&x.serviced!==s.t&&!x.arrears,'Titular, mora o período no válido.');

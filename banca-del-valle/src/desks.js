@@ -1,8 +1,8 @@
 const CORE_USD_LIMIT=200000000;
-const coreMaxCents=(spot=s.fx)=>CORE_USD_LIMIT*cents(spot);
+const coreMaxCents=(spot=s.fx)=>Number(BigInt(CORE_USD_LIMIT)*decimalUnits(spot,4)/100n);
 const coreMaxHNL=()=>coreMaxCents()/100;
 function assertCoreLimit(amount,spot=s.fx){
- const v=cents(amount),max=coreMaxCents(spot);
+ const v=Number(decimalUnits(amount)),max=coreMaxCents(spot);
  ensure(Number.isFinite(amount)&&Number.isSafeInteger(v)&&Number.isSafeInteger(max)&&max>0&&amount>=0&&v<=max,
  'Máximo por operación: US$200,000,000 · '+L(max/100)+' al tipo de cambio simulado.');
 }
@@ -19,65 +19,28 @@ function coreDesk(){return hub().coreDesk??=defaultDesk()}
 function coreRoleRecord(role,result,detail,ref='—',day=dayNo()){
  const list=coreDesk().log;
  list.unshift({role,result,detail,ref,day});
- if(list.length>250)list.pop();
+ if(list.length>250)archive('mesas',idNext(),list.pop());
 }
-function clientCreditRule(c,p,r){
- return hub().policies.find(x=>x.active&&x.kind===p.kind&&(!x.segment||x.segment===c.segment+1)&&
-  x.min<=p.amount&&p.amount<=x.max&&r.score>=x.low&&r.score<=x.high&&p.term<=x.term&&
-  100*(r.due+payment(p.amount,p.rate,p.term-p.grace))/(c.income+c.other)<=x.dti&&
-  p.pledge*100>=x.ltv*p.amount&&r.ead+p.amount<=x.exposure&&r.pd*100<=x.risk&&r.raroc*100>=x.returnMin);
-}
-function evaluateDeskCredit(q,risk){
- if(q.state!=='Pendiente')return false;
- const c=holder(q.client),r=risk||rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
- const match=clientCreditRule(c,q,r);
- delete q.proposal;
- if(match?.action===4)q.proposal={amount:round2(q.amount*.8)};
- if(match?.action===5)q.proposal={term:Math.min(360,q.term+12)};
- if(match?.action===6)q.proposal={rate:Math.min(45,q.rate+1)};
- const actor=match?catalogues.levels[match.level]:'Dirección';
- let result='Escalado',detail='No hay facultad vigente que cubra monto, puntaje y riesgo.';
- if(match&&match.action<2&&match.level<8){
-  let eligible=true;
-  try{
-   checkPerson(c);assertCoreLimit(q.amount);
-   if(match.action===0){
-    checkTerms(q,c,r,q.offer||loanOfferDefaults);
-    if(!q.deferred)checkDisbursement({...q,score:r.score});
-   }
-  }catch(e){eligible=false;detail=e.message}
-  if(eligible){
-   q.score=r.score;q.level=match.level;q.action=match.action;q.rule=match.id;
-   if(match.action===1){q.state='Rechazada';detail='Rechazo conforme a política #'+match.id}
-   else{
-    decideLoan(q,true);
-    detail='Política #'+match.id+' · '+L(q.amount)+(q.deferred?' · pendiente de desembolso':' · desembolsado');
-   }
-   result=q.state;
-  }
- }else if(match){
-  q.level=match.level;q.action=match.action;q.rule=match.id;
-  detail='Política #'+match.id+' · '+catalogues.actions[match.action]+'. Requiere intervención.';
- }
- const signal=result+'|'+detail;
- if(q.coreReview!==signal){
-  q.coreReview=signal;q.reason=detail;
-  coreRoleRecord(0,result,actor+': '+detail,'Exp. '+q.id);
- }
- return result!=='Escalado';
-}
-function runCoreRole(role,today=dayNo()){
- const desk=coreDesk();
+function runCoreRole(role,today=dayNo(),event=3,hour=s.desk.hour,cap=Infinity){
+ ensure(!hub().paused||event!==3,'Automatizaciones pausadas.');
+ if(hub().paused)return;
+
+ const desk=coreDesk();(desk.last??={})[role]=today;
  if(role===0){
   const pending=[...hub().queue].reverse().filter(q=>q.state==='Pendiente');
-  pending.sort((a,b)=>(a.reviewNo||0)-(b.reviewNo||0));
-  for(const q of pending.slice(0,desk.batch)){q.reviewNo=desk.reviews=(desk.reviews||0)+1;evaluateDeskCredit(q)}
+  const rule=q=>hub().policies.find(x=>activePolicy(x)&&x.id===q.rule);
+  pending.sort((a,b)=>(rule(a)?.priority??999)-(rule(b)?.priority??999)||(a.reviewNo||0)-(b.reviewNo||0)||a.id-b.id);
+  let count=0;
+  for(const q of pending)if(evaluateDeskCredit(q,undefined,event,hour)){
+   q.reviewNo=desk.reviews=(desk.reviews||0)+1;
+   if(++count>=desk.batch)break;
+  }
  }else if(role===1){
   const pending=hub().unsettled||0;
   if(!pending)return;
   const free=Math.max(0,Math.floor((s.cash-totalDeposits()*simReg().reserve/100)*100)/100);
   const used=desk.spendDay===today?desk.used:0;
-  const amount=round2(Math.min(pending,free,coreMaxHNL(),Math.max(0,desk.budget-used)));
+  const amount=round2(Math.min(cap,pending,free,coreMaxHNL(),Math.max(0,desk.budget-used)));
   if(amount>0){clearUnsettled(amount);desk.spendDay=today;desk.used=round2(used+amount);coreRoleRecord(1,'Pagado','Caja libre usada para cubrir deuda vencida.',amount,today)}
   else if(!desk.log.some(r=>r.role===1&&r.day===today&&r.result==='Escalado'))coreRoleRecord(1,'Escalado','Sin fondos libres o con presupuesto diario agotado.','Tesorería',today);
  }else if(role===2){
@@ -97,8 +60,17 @@ function runCoreRole(role,today=dayNo()){
   const message=gap<-.15?'Tu plazo fijo está '+num(-gap,2)+' puntos por debajo de la referencia. Revisá si conviene captar más sin sacrificar margen.':
    gap>.15?'Tu plazo fijo está '+num(gap,2)+' puntos por encima de la referencia. Revisá el coste del fondeo y la renovación.':
    'Tu plazo fijo está cerca del mercado. No se recomienda cambiar la tasa.';
-  coreRoleRecord(3,'Propuesta',message,'Mes '+s.t,today);
+  const future=round2(reference('dr',2));
+  const demand=round2(s.dep[2]*clamp(-gap*.001,-.03,.03));
+  if(desk.futureOffers){
+   (hub().marketingRates??=[]).push({day:today,rate:future,month:s.t});
+   coreRoleRecord(3,'Oferta futura','Plazo fijo sugerido para nuevas aperturas · '+pct(future),'Mes '+s.t,today);
+  }
+  coreRoleRecord(3,'Propuesta',message+' Campaña de plazo fijo. Captación simulada adicional '+L(demand)+' (0,1 % del saldo por punto). '+' Impacto mensual estimado al igualar la referencia sobre captación actual: '+L(s.dep[2]*gap/1200)+'.','Mes '+s.t,today);
  }else if(role===4){
+  for(const x of hub().claims)if(!x.closed&&x.coreAssigned&&x.coreAssigned.due<today&&!x.escalated){
+   x.escalated=today;x.coreAssigned.owner='Dirección';coreRoleRecord(4,'Vencido','Escalado a Dirección','Reclamo '+x.id,today);
+  }
   for(const claim of [...hub().claims].filter(x=>!x.closed&&!x.coreAssigned).sort((a,b)=>a.day-b.day||a.id-b.id).slice(0,desk.batch)){
    const priority=claim.kind===2?'Alta':'Normal';
    claim.coreAssigned={owner:'Mesa de atención',priority,due:workingDay(today+(priority==='Alta'?1:3))};
@@ -110,7 +82,7 @@ function corePeoplePanel(){
  const d=hub().coreDesk||{enabled:[],log:[]};
  return panel('Centro de trabajo · responsables',empty('Cada mesa tiene acciones propias. Los jefes no pueden saltarse límites ni aprobar fuera de sus facultades. Las propuestas no cambian tasas hasta que vos lo decidás.')+
  '<div class="row">'+command('Configurar autonomía','coreRules',0,'primary')+link('Facultades de crédito',33)+link('Tasas de mercado',31)+'</div>'+
- rowsOf('Mesa|Mandato|Ejecución|Acción',coreRoles,(name,i)=>[name,coreMandates[i],pill(d.enabled.includes(i)?'Programada':'Solo manual'),command('Ejecutar '+name,'coreRun',i)])+
+ deskPanels()+
  rowsOf('Fecha|Mesa|Estado|Motivo|Referencia',d.log.slice(0,20),r=>[when(r.day),coreRoles[r.role],esc(r.result),esc(r.detail),esc(String(typeof r.ref==='number'?L(r.ref):r.ref))]));
 }
 function coreHero(){
@@ -122,6 +94,7 @@ function coreWorkspace(){
  const mismatch=Object.entries(aux).filter(([k,v])=>v!==(s.book.bal[k]||0)).length;
  const summary=card('Control de operaciones',empty('Simulación local. Exportá tu partida antes de importar otro respaldo.')+
  line('Libro y auxiliares',pill(!mismatch&&!diff?'Conciliados':'Requieren revisión',mismatch||diff?'danger':''))+
+ line('Referencia de cambio · mercado simulado',L(s.fx)+' / USD · '+when(dayNo()))+
  line('Techo por operación','US$ 200,000,000 · '+L(coreMaxHNL()))+
  line('Diferencia histórica identificada',L(diff))+line('Auxiliares con diferencia',mismatch)+
  line('Órdenes reservadas',L(totalOf(h.orders,o=>o.state==='Pendiente'?o.amount:0)))+
@@ -140,8 +113,9 @@ workflows.coreRules=()=>{
  const settings=hub().coreDesk??defaultDesk();
  return form('Facultades operativas',{
  ...Object.fromEntries(coreRoles.map((name,i)=>['r'+i,choice(name,yesNo,settings.enabled.includes(i)?1:0)])),
+ futureOffers:choice('CMO · proponer como tasa inicial de nuevos plazos',yesNo,settings.futureOffers||0),
  budget:amountField('CFO · máximo diario HNL',settings.budget),batch:integerField('Máximo de casos por ejecución en cada mesa',settings.batch,1,100)
-},p=>{const d=coreDesk();d.enabled=coreRoles.map((_,i)=>i).filter(i=>p['r'+i]);d.budget=p.budget;d.batch=p.batch},empty('Se respetan las políticas de crédito. Riesgos, Mercadeo y Asesoría se ejecutan al cierre. Finanzas revisa las obligaciones al reanudar y Operaciones revisa pagos cada día. Todo puede ejecutarse también desde el panel.'));
+},p=>{const d=coreDesk();d.enabled=coreRoles.map((_,i)=>i).filter(i=>p['r'+i]);d.futureOffers=p.futureOffers;d.budget=p.budget;d.batch=p.batch},empty('Se respetan las políticas de crédito. Riesgos, Mercadeo y Asesoría se ejecutan al cierre. Finanzas revisa las obligaciones al reanudar y Operaciones revisa pagos cada día. Todo puede ejecutarse también desde el panel.'));
 };
 workflows.coreRun=id=>confirmValley('Ejecutar · '+coreRoles[id],()=>runCoreRole(id),coreMandates[id]);
 const cardCapacity=x=>Math.max(0,(cents(x.limit)-cents(x.balance)-cents(x.authorized||0))/100);

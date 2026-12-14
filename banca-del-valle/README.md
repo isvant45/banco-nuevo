@@ -2,6 +2,14 @@
 
 Abrí **Banca-del-Valle.html** (en el repositorio, **banca-del-valle/index.html**) en un navegador moderno con JavaScript. Ese archivo contiene la aplicación y su código fuente. Funciona sin servidor ni instalación. No envía dinero ni se conecta a bancos reales. Las tasas, el riesgo y las decisiones regulatorias son supuestos educativos.
 
+## Edición local de facultades
+
+Esta copia usa almacenamiento independiente. **No se publicó**. Para trasladar una partida exportá la copia completa con historial en el origen e importala en este archivo. Conservá el respaldo en un lugar distinto. La clave local es `valle-facultades-local-v1` y el archivo histórico se guarda en `valle-archivo-laboratorio`. No se leen ni se sobrescriben las claves de la aplicación publicada.
+
+En **Delegación de crédito** abrí Nueva regla, elegí responsable, moneda, vigencia, modo, límites y agenda. Probar simula la cola pendiente sin escribir. Guardar borrador no autoriza. Activar comienza una nueva versión. Las políticas heredadas ambiguas requieren revisión. La mesa rápida registra el expediente y deja la decisión en la bandeja. Una firma de Dirección y una segunda firma de Operaciones representan roles de una sola persona en el navegador.
+
+El reloj simulado usa UTC−6. Al cerrar el navegador no se ejecutan trabajos. En **Automatización** se pueden probar las cinco mesas sobre una copia temporal. La meta de liquidez genera una propuesta. Para desembolsar una línea se requiere autorización explícita y garantía suficiente. Los horarios de ACH y BCH-TR son supuestos didácticos.
+
 ## Conservar una partida
 
 1. Antes de cambiar de dispositivo, navegador o ubicación del HTML, exportá la partida desde **Mi partida**. El navegador puede separar el almacenamiento por dirección e incluso por archivo.
@@ -18,7 +26,7 @@ Los accesos del inicio abren cuatro secciones de la misma partida. Se conserva l
 - **Operaciones** procesa órdenes internas autorizadas y revisa las externas cada día. Una orden externa requiere confirmación manual de la red simulada. **Mercadeo** recomienda sin cambiar tasas y **Asesoría** asigna prioridad y vencimiento a reclamos abiertos.
 - **Control de operaciones** reúne conciliación, reservas, compensación, devoluciones, saldos POS, primas y obligaciones. Los pagos de primas conservan el circuito de cobro y remisión de la auditoría.
 - **Transferencias** muestra el total por lote y el saldo previsto antes de reservar. El máximo por operación es el equivalente a USD 200 millones inclusive. Las órdenes conservan el cambio de registro. Pueden aplicarse límites menores por canal, producto, cupo o saldo.
-- **Tarjetas y cupos** muestra las retenciones y el disponible previsto. El primer año sigue gratis y alcanzar exactamente el mínimo de renovación exonera la membresía.
+- **Tarjetas y cupos** muestra las retenciones y el disponible previsto. El primer año sigue gratis y solo superar el umbral de renovación exonera la membresía. Igualarlo genera el cargo configurado.
 
 ## Recorrido sugerido
 
@@ -32,7 +40,7 @@ Los accesos del inicio abren cuatro secciones de la misma partida. Se conserva l
 ## Cambios de la auditoría
 
 - **Caja y transferencias** muestra las órdenes reservadas y en tránsito. Para un ACH externo, avanzá hasta la ventana indicada y registrá la respuesta de la red simulada con un folio ficticio único. Si ya se liquidó, solicitá la devolución y registrá otro folio al confirmarla. El banco no recibe efectivo por la mera solicitud.
-- **Cobranza y garantías** permite pagar la cuota desde un depósito del titular. La cuota pagada no se cobra de nuevo al cierre. En la mesa rápida podés desembolsar a caja o elegir una cuenta existente con el nombre exacto del titular.
+- **Cobranza y garantías** permite pagar la cuota desde un depósito del titular. La cuota pagada no se cobra de nuevo al cierre. En la mesa rápida enviá a evaluación una solicitud con destino a caja o elegí una cuenta existente con el nombre exacto del titular.
 - **Comercios y POS** permite conciliar cada lote, solicitar el contracargo antes del abono y liquidar las primas de tarjeta. Los lotes quedan pendientes mientras la red no confirme. La reserva se libera pasado su plazo.
 - **Registro de clientes** usa datos ficticios. No ingresés documentos, cuentas ni datos personales reales. Si aparece revisión pendiente, verificá la identidad mediante el rol simulado de cumplimiento antes de contratar.
 - **Dinero e inversiones** muestra las obligaciones que quedaron sin fondos. Podés obtener financiación o pedir una línea garantizada y luego pagar esas obligaciones. Los horarios, recortes, límites y permisos son supuestos del juego.

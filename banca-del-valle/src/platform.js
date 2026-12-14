@@ -95,18 +95,21 @@ function form(title,schema,fn,note='',submit='Confirmar',preview=null){
   for(const k of Object.keys(schema))$('op_'+k).addEventListener('input',update);
   dialogTask.previewUpdate=update;update();
  }
+ configureForm(title,schema);
  $('box').scrollTop=0;
 }
 function readValley(schema){
  const data={};
  for(const [k,[label,v]] of Object.entries(schema)){
   const node=$('op_'+k);
+  if(!node.checkValidity()||!node.value.trim())detailError(node,label);
   ensure(node.checkValidity()&&node.value.trim()!=='','Revisá '+label);
   data[k]=typeof v==='string'?node.value.trim():value('op_'+k);
  }
  return data;
 }
 function atomic(label,fn){
+ checkWriter();
  ensure(!s.ended,'Mandato terminado.');
  const before=capital();
  return rollbackScope(()=>{
@@ -151,6 +154,9 @@ function ledgers(){
 function validValley(o){
  const h=o.valle;if(h===undefined)return true;
  if(!h||h.version!==1||!Number.isSafeInteger(h.serial)||h.serial<0||!Number.isSafeInteger(h.through)||h.through>serialDay(o.t,o.day,o))return false;
+ if(!Array.isArray(h.policies)||h.policies.some(x=>!x||x.schema===2&&(!Number.isSafeInteger(x.id)||!Number.isSafeInteger(x.root)||!policyModes[x.mode]||!triggers[x.trigger]||!catalogues.levels[x.level]||!Number.isFinite(x.daily)||x.daily<0||x.start>x.end)))return false;
+ if(h.depositFees&&(!Array.isArray(h.depositFees)||h.depositFees.some(x=>!x||!Number.isSafeInteger(x.id)||!Number.isSafeInteger(x.start))))return false;
+ if(h.offers&&(!Array.isArray(h.offers)||h.offers.some(x=>!x||!Number.isSafeInteger(x.id)||!catalogues.loans[x.kind]||!Number.isSafeInteger(x.start))))return false;
  const d=h.coreDesk;
  if(d!==undefined&&(!d||typeof d!=='object'||!Array.isArray(d.enabled)||d.enabled.some(i=>!Number.isInteger(i)||!coreRoles[i])||
   !Array.isArray(d.log)||d.log.some(r=>!r||!coreRoles[r.role])||!Number.isInteger(d.batch)||d.batch<1||d.batch>100||
@@ -171,7 +177,7 @@ function archive(type,id,data){
  if(typeof indexedDB==='undefined'||!hub())return;
  const prefix=hub().origin??=(globalThis.crypto?.randomUUID?.()||String(Date.now()));
  if(!vaultDB)vaultDB=new Promise((resolve,reject)=>{
-  const r=indexedDB.open('valle-archivo',1);
+  const r=indexedDB.open('valle-archivo-laboratorio',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('records');
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
  });
@@ -211,8 +217,9 @@ function advanceAux(today){
  if(h.through>=today)return;
  const opening=capital(),before=s.cash,base=s.extra,spent=s.expense;
  for(const a of s.retail.accounts)if(a.conditions){a.balanceDays=(a.balanceDays||0)+1;a.balanceSum=(a.balanceSum||0)+a.balance}
+ scheduledCredit(23);
  accrueTerms(today);markMarket(today);checkDelinquency();creditStatements(today);
- if(h.coreDesk?.enabled.includes(2))runCoreRole(2,today);
+ if(!h.paused&&h.coreDesk?.enabled.includes(2))runCoreRole(2,today,1);
  else for(const o of h.orders)if(o.to&&o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
  for(const m of h.merchants)merchantDay(m,today);
  for(const a of h.cases)if(a.state==='En curso'&&a.due<=today){
@@ -236,7 +243,7 @@ function auxiliaryMonth(){
  for(const x of h.merchants)merchantClose(x);
  for(const a of s.retail.accounts)if(a.conditions)retailClose(a);
  evolve();peopleMonth();enterpriseMonth();autopilot();
- for(const role of h.coreDesk?.enabled||[])if(role!==2&&role!==1)runCoreRole(role);
+ for(const role of new Set([...(h.coreDesk?.enabled||[]),...h.policies.filter(x=>activePolicy(x)&&x.trigger===2).map(()=>0)]))if(role!==2&&role!==1)runCoreRole(role,dayNo(),2);
  if(h.profile.dynamic)eventCycle();
  post('Operaciones de fin de mes');
 }
@@ -253,6 +260,9 @@ function checkBalance(a,v,close=false){
 }
 // Un escritor por versión de la partida entre pestañas.
 let lastStored;
+function checkWriter(){
+ ensure(lastStored===undefined||lastStored===localStorage.getItem(key),'Otra pestaña cambió la partida. Recargá antes de operar.');
+}
 function persistSnapshot(){
  const previous=localStorage.getItem(key);
  if(lastStored!==undefined&&previous!==lastStored){

@@ -18,6 +18,7 @@ function paymentWindow(kind,to,delay){
 }
 function queueTransfer(p){
  assertCoreLimit(p.amount);
+ checkWriter();
  const h=hub(),a=bankAccount(p.from),b=p.to?bankAccount(p.to):null;
  const reference=p.reference.trim().toUpperCase();
  ensure(reference&&!s.desk.operations.some(x=>x.reference?.toUpperCase()===reference)&&!h.orders.some(x=>x.reference.toUpperCase()===reference),'Referencia duplicada.');
@@ -25,21 +26,23 @@ function queueTransfer(p){
  ensure(!b||(!b.blocked&&!termOf(b)),'Destino restringido.');
  ensure(p.to||p.kind!==7,'Elegí una cuenta de destino interna.');
  ensure(p.to||p.kind!==24||p.amount<=(h.settings.achLimit??1e6),'Excede el límite ACH simulado.');
- const o={...p,fxQuote:s.fx,reference,...paymentWindow(p.kind,p.to,p.delay),currency:'HNL',bank:p.to?s.name:bankList[p.receiver??0],
+ const o={...p,quote:orderQuote(p.amount,!p.requote),fxQuote:s.fx,reference,...paymentWindow(p.kind,p.to,p.delay),currency:'HNL',bank:p.to?s.name:bankList[p.receiver??0],
   maker:s.ceo,id:idNext(),day:dayNo(),state:'Pendiente',held:0,steps:['Creada','Validada','Reserva','Pendiente']};
  a.reserved=round2((a.reserved||0)+p.amount);h.orders.unshift(o);return o;
 }
 function changeOrder(o,status){o.state=status;o.steps.push(status)}
 function authorize(o,actor='Control de pagos'){
+ quoteOrder(o);
  ensure(o.state==='Pendiente'&&actor!==o.maker,'Orden procesada o sin segunda firma.');
  const a=bankAccount(o.from);ensure(!a.blocked&&a.reserved>=o.amount,'Cuenta bloqueada o reserva incompleta.');
  post('Antes de autorizar');
  a.reserved=round2(a.reserved-o.amount);transactionLine(a,-o.amount,'Orden #'+o.id);
+ if(o.quote)o.quote.until=null;
  o.approver=actor;o.held=o.amount;changeOrder(o,'Autorizada');changeOrder(o,'En procesamiento');
  voucher('Orden a tránsito',o.reference,{['D'+a.id]:o.amount,settling:-o.amount},{actor});
 }
 function finishOrder(o,receipt='',reject=false){
- if(!reject)assertCoreLimit(o.amount,o.fxQuote??s.fx);
+ if(!reject)quoteOrder(o);
  ensure(o.state==='En procesamiento'&&o.held===o.amount,'Orden no liquidable.');
  const a=bankAccount(o.from),b=o.to&&s.retail.accounts.find(a=>a.id===o.to);
  if(!o.to){
@@ -88,28 +91,34 @@ workflows.networkAck=id=>{
 };
 function orderControls(o){
  const cmd=(t,c)=>command(t,c,o.id);
- return (o.state==='Pendiente'?cmd('Autorizar','authorize'):'')+
+ return (o.state==='Pendiente'?(o.quote?.until!=null&&o.quote.until<dayNo()?cmd('Recotizar','requote'):cmd('Autorizar','authorize')):'')+
  (['Liquidada','Pendiente','En procesamiento'].includes(o.state)?cmd(!o.to&&o.state==='Liquidada'?'Solicitar devolución':'Revertir','reverse'):'')+
  (!o.to&&['En procesamiento','Devolución solicitada'].includes(o.state)?cmd('Respuesta de red','networkAck'):'');
 }
 workflows.payroll=()=>form('Planilla individual',{a:choice('Origen',acctNames()),batch:inputText('Referencia del lote'),items:inputText('Pares cuenta=importe separados por coma. Ej. 2=350,3=250')},payrollBatch);
 function payrollBatch(p){
  const from=s.retail.accounts[p.a].id;
- let total=0;const pending=[];
+ let total=0;const pending=[],seen=new Set();
  for(const item of p.items.split(',')){
   const match=item.trim().match(/^(\d+)=(\d+(?:\.\d{1,2})?)$/);
   ensure(match,'Usá cuenta=importe por destinatario.');
   const to=Number(match[1]);ensure(to>0,'El lote exige un destino interno.');const reference=p.batch.toUpperCase()+'-'+to,amount=Number(match[2]);
+  ensure(!seen.has(to),'Destino repetido en la instrucción.');seen.add(to);
   total=round2(total+amount);assertCoreLimit(total);
   const prev=hub().orders.find(x=>x.reference===reference);
   if(prev){ensure(prev.amount===amount&&prev.from===from&&prev.to===to,'Referencia incompatible.');continue}
   pending.push({from,to,reference,amount,kind:12,delay:0});
  }
+ const key=p.batch.trim().toUpperCase(),instruction=JSON.stringify([from,p.items]);
+ const batches=hub().batches??=[];
+ const batch=batches.find(b=>b.key===key);
+ ensure(!batch||batch.instruction===instruction,'El identificador de lote ya tiene otros datos.');
+ if(!batch)batches.push({key,instruction,total,day:dayNo(),spot:s.fx});
  for(const order of pending)queueTransfer(order);
 }
 workflows.payOrder=()=>{
  ensure(s.retail.accounts.length,'Primero abrí una cuenta.');
- form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),receiver:choice('Banco receptor externo',bankList),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),auto:choice('Autorizar ahora',yesNo,1)},p=>{
+ form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),receiver:choice('Banco receptor externo',bankList),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),requote:choice('Cambio HNL por USD',['Fijado al registrar','Válido hoy hasta autorizar']),auto:choice('Autorizar ahora',yesNo,1)},p=>{
  const a=s.retail.accounts[p.a],receivers=p.b===s.retail.accounts.length+1?s.retail.accounts.filter(x=>x!==a):[s.retail.accounts[p.b-1]];
  ensure(receivers.length,'Agregá otros destinatarios.');
  assertCoreLimit(round2(p.amount*receivers.length));
@@ -133,7 +142,7 @@ workflows.payOrder=()=>{
   if(p.amount>(hub().settings.achLimit??1e6))return {error:'Excede el límite ACH simulado. '+facts,max};
  }
  if(p.amount>max)return {error:(total>coreMaxHNL()?'El lote supera el máximo de US$200 millones. ':'El saldo disponible no cubre la orden. ')+facts,max};
- return {text:facts+' · Disponible tras reservar: '+L(available-total),max};
+ return {text:facts+' · Disponible tras reservar: '+L(available-total)+' · Máximo por destino '+L(max)+' · '+(!p.b&&p.kind===24&&max===(hub().settings.achLimit??1e6)?'límite ACH':cents(available)<=coreMaxCents()?'saldo disponible':'techo general'),max};
  });
 };
 workflows.authorize=id=>confirmValley('Autorizar pago',()=>authorize(byId(hub().orders,id)));
@@ -141,7 +150,7 @@ workflows.reverse=id=>confirmValley('Cancelar o revertir',()=>reverseOrder(byId(
 function ordersPage(){
  const h=hub();
  return panel('Caja y compensación',line('Bóveda / cajeros',L(h.vault)+' / '+L(h.atm))+line(h.open?'Ventanilla abierta':'Ventanilla cerrada',L(h.till))+
- (h.pendingCount?command('Autorizar arqueo','verifyTeller'):'')+command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+command('Planilla individual','payroll')+empty('Red simulada en HNL. ACH por ventanas de 10, 14 y 17 h. BCH-TR bruto de 8 a 16 h. Las órdenes externas esperan confirmación. Para abono interno elegí una cuenta local.')+link('Cuentas',30)+
+ (h.pendingCount?command('Autorizar arqueo','verifyTeller'):'')+command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+command('Planilla individual','payroll')+empty('Supuesto de simulación en HNL · UTC−6. ACH por ventanas de 10, 14 y 17 h. BCH-TR bruto de 8 a 16 h. Las órdenes externas esperan confirmación. Para abono interno elegí una cuenta local.')+link('Cuentas',30)+
  rowsOf('Referencia|Canal|Origen|Destino|Fecha|Importe|Recorrido|Acción',h.orders,o=>[esc(o.reference),catalogues.orders[o.kind],o.from,o.to||esc(o.bank||'Externo'),when(o.due)+' · '+(o.window||0)+' h',L(o.amount),esc([...o.steps,o.receipt,o.refund?.receipt].filter(Boolean).join(' → ')),orderControls(o)]))+settlementCycles();
 }
 workflows.merchant=()=>{
@@ -224,10 +233,10 @@ function merchantPage(){
 }
 workflows.assignCredit=()=>{
  ensure(hub().people.length,'Registrá primero un titular.');
- form('Crédito por titular',{person:choice('Titular',customerNames()),plan:choice('Categoría',s.plastic.plans.map(p=>p.name)),limit:amountField('Límite HNL',20000,100),automatic:choice('Consumos y pagos simulados',yesNo)},p=>{
+ form('Crédito por titular',{person:choice('Titular',customerNames()),plan:choice('Categoría',s.plastic.plans.map(p=>p.name)),score:integerField('Puntaje simulado de tarjeta · escala 300 a 850',750,300,850),limit:amountField('Límite HNL',20000,100),automatic:choice('Consumos y pagos simulados',yesNo)},p=>{
  const c=hub().people[p.person],bank=s.plastic,plan=bank.plans[p.plan];
  ensure(plan.mode!==2,'Emisión pausada.');
- const lead={name:c.name,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:Math.round(300+5.5*rating(c).score),manual:!p.automatic};
+ const lead={name:c.name,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:p.score,manual:!p.automatic};
  bank.queue.push(lead);issueCard(lead,p.limit);spend(plan.issueCost||0);
  });
 };

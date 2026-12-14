@@ -35,29 +35,24 @@ function bureauPage(){
  return panel('Central de riesgos',command('Ponderaciones','weights')+link('Registro de clientes',29)+empty('Resumen para crédito personal. Cada solicitud utiliza los pesos de su producto. El puntaje es independiente de la probabilidad de pago.')+
  rowsOf('Titular|Puntaje|Clasificación|PD|LGD|EAD|Pérdida esperada|Acción',hub().people,x=>{const r=rating(x);return [esc(x.name),num(r.score,4),gradeBand(r.score),pct(100*r.pd),pct(100*r.lgd),L(r.ead),L(r.el),command('Explicar','riskView',x.id)]}));
 }
-function registerRule(p){
- const all=hub().policies;
- ensure(p.low<=p.high&&p.min<=p.max&&p.low>=0&&p.high<=100&&p.min>=0,'Intervalo inválido.');
- ensure(!all.some(x=>x.active&&x.kind===p.kind&&(!x.segment||!p.segment||x.segment===p.segment)&&p.min<=x.max&&p.max>=x.min&&p.low<=x.high&&p.high>=x.low),'Los intervalos se superponen con una política activa.');
- all.push({...p,id:idNext(),active:true});
-}
-workflows.delegate=(id=0)=>{
- const base=id?byId(hub().policies,id):{};
- form('Facultades de crédito',{kind:choice('Producto',catalogues.loans,base.kind),segment:choice('Segmento',['Todos',...catalogues.segments],base.segment),
- level:choice('Responsable',catalogues.levels,base.level),action:choice('Decisión',catalogues.actions,base.action),
- min:amountField('Desde HNL',base.min??1000),max:amountField('Hasta HNL',base.max??100000),low:amountField('Puntaje desde',base.low??85,0,100,.001),high:amountField('Hasta',base.high??100,0,100,.001),
- term:integerField('Meses máximos',base.term??60),dti:amountField('Endeudamiento máximo %',base.dti??45,0,100),ltv:amountField('Garantía mínima %',base.ltv??0),
- exposure:amountField('Exposición máxima',base.exposure??1e6),risk:amountField('PD máxima %',base.risk??20,0,100),returnMin:amountField('RAROC mínimo %',base.returnMin??0,-100,1000)},p=>{
- ensure(!isEducation(p.kind),'Educación se rige por el promedio obligatorio.');registerRule(p);
- },empty('Los casos sin cobertura quedan en tu bandeja. Para sustituir una política, desactivala y usá Duplicar.'));
-};
 workflows.policyOff=id=>confirmValley('Desactivar versión',()=>byId(hub().policies,id).active=false);
 const isEducation=k=>k>=13&&k<22;
 function submitLoan(id,p){
  assertCoreLimit(p.amount);
+ const ref=p.sourceRef?.trim().toUpperCase();
+ const signature=ref?JSON.stringify([id,Object.keys(p).filter(k=>k!=='sourceRef').sort().map(k=>[k,p[k]])]):null;
+ if(ref){
+  const existing=hub().queue.find(q=>q.sourceRef===ref);
+  if(existing){
+   ensure(signature===existing.signature,'Referencia de solicitud incompatible.');
+   return existing;
+  }
+ }
  const c=holder(id);
  ensure(p.term>p.grace,'La gracia debe ser menor al plazo.');
  if(isEducation(p.kind)){
+  ensure(!p.outbound,'El programa educativo no admite transferencias de terceros.');
+  ensure(c.age>=16&&c.age<=50&&p.term<=120&&p.term>=1,'Educación requiere 16 a 50 años y hasta 120 meses.');
   ensure(p.amount>=.02&&cents(p.amount)%2===0,'Ingresá un coste divisible en mitades de centavo entero.');
   admissions(p.amount);
   const x=s.pending[0];Object.assign(x,{name:c.name,client:id,grades:[p.a,p.b,p.c],term:Math.min(p.term,120),duration:Math.min(p.term,120)});
@@ -66,46 +61,57 @@ function submitLoan(id,p){
  checkPerson(c);
  const risk=rating(c,p.kind,p.amount,p.pledge,p.rate,p.term);
  c.queries++;
- const r=clientCreditRule(c,p,risk);
- const offer={...loanOfferDefaults,...hub().settings['offer'+p.kind]};
+ const r=assess(c,p,risk).match;
+ const offer=currentOffer(p.kind);
  checkTerms(p,c,risk,offer);
- const q={maker:s.ceo,offer,...initRate({...p,active:true}),id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
+ const q={maker:'Originación',registeredBy:s.ceo,offer,...initRate({...p,active:true}),sourceRef:ref,signature,id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
  hub().queue.unshift(q);
- evaluateDeskCredit(q,risk);
+ evaluateDeskCredit(q,risk,0);
  return q;
 }
 function checkDisbursement(q){
+ verifyMandate(q);
  assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
  const destination=q.destination?bankAccount(q.destination):null;
+ if(q.outbound){
+  ensure(destination&&q.currency===0&&!destination.conditions?.currency&&!termOf(destination)&&!destination.blocked,'Para transferir necesitás cuenta a la vista HNL del titular.');
+  ensure(q.outbound!==1||q.amount<=(hub().settings.achLimit??1e6),'Excede el límite ACH simulado.');
+ }
  if(destination){
   ensure(destination.client===c.id,'El titular no coincide.');checkBalance(destination,q.amount);
   ensure(s.cash+hub().cb>=(totalDeposits()+q.amount)*reg.reserve/100,'No alcanza el encaje.');
  }
  ensure(s.cash>=(destination?0:q.amount)+(q.offer?.processing||0),'Fondos insuficientes para el contrato.');
- ensure((q.deskScore??Math.round(500+q.score*3.5))>=500,'Puntaje insuficiente.');
+ ensure(Number.isFinite(q.score)&&q.score>=0&&q.score<=100,'No evaluable · puntaje /100.');
  ensure((destination||s.cash-q.amount>=totalDeposits()*reg.reserve/100)&&capital()>=(credit()+q.amount+stocks()*1.5)*reg.solvency/100,'Liquidez o solvencia insuficiente.');
  return {c,destination};
 }
 function decideLoan(q,yes){
  ensure(q.state==='Pendiente'||q.state==='Autorizada','Ya procesada.');
+ if(q.state==='Pendiente'&&q.rule)ensure(false,'Se requiere el actor autorizado de la política.');
  if(q.state==='Autorizada')ensure(dayNo()<=q.expiry,'Autorización expirada.');
  else if(yes&&q.deferred){sanction(q);return}
  if(!yes){q.state='Rechazada';return}
  const {c,destination}=checkDisbursement(q);
+ q.acceptance??={day:dayNo(),client:q.client};
  post('Previo a desembolso');
- const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.deskScore??Math.round(500+q.score*3.5),!!destination);
+ const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.score,!!destination,true);
  if(destination)transactionLine(destination,q.amount,'Desembolso #'+x.folio);
  q.approver??='Comité de crédito';q.executor='Operaciones';q.accepted=dayNo();
  voucher('Desembolso de crédito','CR-'+x.folio,{loans:q.amount,[destination?'D'+destination.id:'cash']:-q.amount},{actor:q.executor});
+ if(q.outbound){
+  const order=queueTransfer({from:destination.id,to:0,amount:q.amount,kind:q.outbound===1?24:25,delay:0,reference:'CREDITO-'+q.id,receiver:q.receiver});
+  q.order=order.id;creditTrace(q,'Enviado a Operaciones · '+order.reference,'Operaciones');
+ }
  if(q.offer?.processing)spend(q.offer.processing);
- Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
- Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;
+ Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,applicationOrder:['seguro','impuesto','comisión','intereses','principal'],paymentVersion:1,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
+ Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;creditTrace(q,'Liquidada · CR-'+x.folio,'Operaciones');
  const fee=round2(q.amount*q.upfront/100);collect(fee);c.profit+=fee;
 }
-workflows.requestLoan=id=>form('Solicitud · '+esc(holder(id).name),{kind:choice('Destino',catalogues.loans),amount:amountField('Principal o costo educativo HNL',20000,1),term:integerField('Meses',24),
- destination:choice('Desembolso',['Caja',...accountsFor(id).filter(a=>!termOf(a)).map(a=>'Cuenta '+a.id)]),deferred:choice('Momento',['Al aprobar','Autorización separada por 30 días'],1),
+workflows.requestLoan=id=>form('Solicitud · '+holder(id).name,{sourceRef:inputText('Referencia comercial','EXP-'+(hub().serial+1)),kind:choice('Destino',catalogues.loans),amount:amountField('Principal o costo educativo HNL',20000,1),term:integerField('Meses',24),
+ outbound:choice('Transferir tras abono a cuenta propia',['Sin envío','ACH · orden pendiente de segunda firma','BCH-TR · orden pendiente de segunda firma']),receiver:choice('Banco receptor simulado',bankList),destination:choice('Desembolso',['Caja',...accountsFor(id).filter(a=>!termOf(a)).map(a=>'Cuenta '+a.id)]),deferred:choice('Momento',['Al aprobar','Autorización separada por 30 días'],1),
  method:choice('Método',methods),grace:integerField('Gracia',0,0,359),fullGrace:choice('Capitalizar intereses en gracia',yesNo),
  currency:choice('Moneda',hub().money.map(x=>x.code)),pledge:amountField('Avalúo de garantía'),upfront:amountField('Desembolso %',0,0,100),
  executionMonth:integerField('Ejecución tras meses de mora',6,1,36),recoveryPct:amountField('Valor recuperable %',70,0,100),senior:amountField('Gravámenes anteriores'),legalCost:amountField('Coste de realización'),
@@ -113,19 +119,19 @@ workflows.requestLoan=id=>form('Solicitud · '+esc(holder(id).name),{kind:choice
  ...rateFields(true),a:amountField('Educación · nota 1',70,0,100,.0001),b:amountField('Nota 2',70,0,100,.0001),c:amountField('Nota 3',70,0,100,.0001)},p=>{
  if(p.destination)p.destination=accountsFor(id).filter(a=>!termOf(a))[p.destination-1].id;
  const q=submitLoan(id,p);
- return ()=>modal('Resolución',line('Estado',esc(q.state||(q.approved?q.waiting?'Aprobada · '+q.waiting:'Desembolsada':'Rechazada')))+line('Titular',esc(holder(id).name)));
+ return ()=>modal('Resolución',line('Estado',esc(q.state||(q.approved?q.waiting?'Aprobada · '+q.waiting:'Desembolsada':'Rechazada')))+line('Titular',esc(holder(id).name))+line('Decisión',esc(q.reason||'Programa educativo')));
 },empty('Educación usa las tres notas, 4 % fijo, capital constante, plazo de hasta 120 meses y fideicomiso 50 %. Las demás condiciones corresponden a la cartera comercial.'));
 workflows.resolveLoan=id=>{
  const q=byId(hub().queue,id);
- form('Revisión de expediente',{yes:choice('Resolución',['Aprobar','Rechazar']),document:choice('Documentación y garantías verificadas',yesNo)},p=>{
- ensure(p.yes||p.document,'Verificá el expediente para desembolsar.');decideLoan(q,!p.yes);
+ form('Revisión de expediente',{yes:choice('Resolución',['Aprobar','Rechazar']),actor:choice('Autoriza · rol simulado',officials,Math.max(0,(q.level||11)-1)),document:choice('Documentación y garantías verificadas',yesNo),reason:inputText('Justificación de excepción','Sin excepción')},p=>{
+ humanDecision(q,!p.yes,p.actor+1,p.document,p.reason==='Sin excepción'?'':p.reason);
  },(q.proposal?line('Propuesta pendiente',q.proposal.amount?L(q.proposal.amount):q.proposal.term?q.proposal.term+' meses':pct(q.proposal.rate))+empty('La resolución se aplica a la solicitud original. Para cambiar las condiciones, ingresá una nueva solicitud.'):'')+line('Acción recomendada',catalogues.actions[q.action])+line('Puntaje',num(q.score,4))+line('Cuota de referencia',L(payment(q.amount,q.rate,q.term-q.grace)))+empty(esc(q.reason||'')));
 };
 function delegationPage(){
  return panel('Mesa de crédito',command('Ejecutar Crédito y Riesgos','coreRun',0,'primary')+link('Ver responsables y bitácora',42))+panel('Facultades y excepciones',command('Nueva regla','delegate',0,'primary')+command('Tarifario','loanOffer')+btn('Exportar políticas','downloadPolicies()')+btn('Importar políticas','importPolicies()')+
  empty('Los intervalos fuera de los límites configurados se envían al jugador. Las políticas desactivadas conservan su versión.')+
- rowsOf('Versión|Producto|HNL|Puntaje|Nivel|Resolución|Gestión',hub().policies,x=>[x.id,catalogues.loans[x.kind],L(x.min)+' – '+L(x.max),x.low+' – '+x.high,catalogues.levels[x.level],catalogues.actions[x.action],command('Duplicar','delegate',x.id)+(x.active?command('Desactivar','policyOff',x.id):'Inactiva')]))+
- panel('Solicitudes por titular',link('Solicitar desde clientes',29)+rowsOf('Titular|Producto|Importe|Tasa|Puntaje|Autoridad|Acción|Estado',hub().queue,q=>[esc(holder(q.client).name),catalogues.loans[q.kind],L(q.amount),pct(q.rate),num(q.score,3),catalogues.levels[q.level],catalogues.actions[q.action],q.state==='Pendiente'?command('Resolver','resolveLoan',q.id):q.state==='Autorizada'?command('Desembolsar','disburse',q.id):esc(q.state)]));
+ mandateTable())+
+ panel('Solicitudes por titular',link('Solicitar desde clientes',29)+rowsOf('Titular|Producto|Importe|Tasa|Puntaje|Autoridad|Acción|Estado',hub().queue,q=>[esc(holder(q.client).name),catalogues.loans[q.kind],L(q.amount),pct(q.rate),num(q.score,3),catalogues.levels[q.level],catalogues.actions[q.action],caseButtons(q)]));
 }
 function downloadPolicies(){fileOut(new Blob([JSON.stringify(hub().policies.filter(p=>p.active))]),'Politicas.json')}
 function importPolicies(){
@@ -136,7 +142,7 @@ function importPolicies(){
    ensure(Array.isArray(list)&&list.length<=500,'Archivo de reglas inválido.');
    for(const p of list){
     ensure(['kind','segment','level','action','min','max','low','high','term','dti','ltv','exposure','risk','returnMin'].every(k=>Number.isFinite(p[k]))&&catalogues.levels[p.level]&&catalogues.actions[p.action]&&catalogues.loans[p.kind]&&!isEducation(p.kind),'Regla incompatible.');
-    registerRule(p);
+    publishMandate({...policyBase(),...p},0,true);
    }
   });render();
  }catch(e){notify(e.message)}
@@ -205,7 +211,7 @@ workflows.sellGood=id=>{
  });
 };
 function collectionPage(){
- return panel('Cartera individual',line('Primas de préstamo pendientes',L(hub().loanPremium||0))+(hub().loanPremium?command('Remitir primas','remitLoan'):'')+command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+(x.client&&!x.arrears&&x.serviced!==s.t?command('Pagar cuota','loanPayment',x.folio):'')+command('Gestionar','collectLoan',x.folio)]))+
+ return panel('Cartera individual',empty('Deterioro simplificado para la simulación. No corresponde a una implementación completa de IFRS 9.')+line('Primas de préstamo pendientes',L(hub().loanPremium||0))+(hub().loanPremium?command('Remitir primas','remitLoan'):'')+command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+(x.client&&!x.arrears&&x.serviced!==s.t?command('Pagar cuota','loanPayment',x.folio):'')+command('Gestionar','collectLoan',x.folio)]))+
  panel('Acciones de cobro',rowsOf('Crédito|Acción|Vence|Coste|Probabilidad|Estado',hub().cases,x=>[x.folio,catalogues.collections[x.op],when(x.due),L(x.charge),pct(x.chance*100),x.state]))+
  panel('Bienes recibidos',rowsOf('Origen|Bien|Valor neto|Costes|Acción',hub().goods,x=>[x.folio,catalogues.goods[x.type],L(x.value),L(x.cost),command('Subastar','sellGood',x.id)])+link('Recuperar castigos',22));
 }
@@ -213,9 +219,9 @@ function collectionPage(){
 // Las ofertas se versionan. Cada solicitud conserva su tarifario.
 const loanOfferDefaults={minimum:1,maximum:1e8,first:1,last:360,scoreMin:0,incomeMin:0,tenureMin:0,dtiMax:100,ltvMax:0,marginMin:-1000,pdMax:100,penalty:0,legal:0,appraisal:0,down:0,processing:0,groupLimit:1e10};
 workflows.loanOffer=()=>form('Tarifario de crédito',{kind:choice('Producto',catalogues.loans)},({kind})=>()=>{
- const e=hub().settings['offer'+kind]||loanOfferDefaults;
+ const e=currentOffer(kind);
  form('Condiciones de '+catalogues.loans[kind],{
- minimum:amountField('Importe mínimo',e.minimum,1),maximum:amountField('Importe máximo',e.maximum,1),first:integerField('Meses mínimos',e.first),last:integerField('Meses máximos',e.last),
+ start:integerField('Reemplazar desde día de partida',dayNo(),dayNo(),999999),minimum:amountField('Importe mínimo',e.minimum,1),maximum:amountField('Importe máximo',e.maximum,1),first:integerField('Meses mínimos',e.first),last:integerField('Meses máximos',e.last),
  scoreMin:amountField('Puntaje mínimo %',e.scoreMin,0,100,.001),incomeMin:amountField('Ingreso requerido',e.incomeMin),tenureMin:integerField('Antigüedad mínima en años',e.tenureMin,0,100),
  dtiMax:amountField('Máximo de cuotas / ingresos %',e.dtiMax,0,100),ltvMax:amountField('Principal / garantía % · 0 sin garantía obligatoria',e.ltvMax),
  marginMin:amountField('RAROC mínimo %',e.marginMin,-1000,1000),pdMax:amountField('PD máxima %',e.pdMax,0,100),penalty:amountField('Interés moratorio anual %',e.penalty,0,100),
@@ -223,7 +229,7 @@ workflows.loanOffer=()=>form('Tarifario de crédito',{kind:choice('Producto',cat
  groupLimit:amountField('Exposición máxima al grupo',e.groupLimit)},p=>{
  ensure(!isEducation(kind),'Educación se evalúa exclusivamente por promedio.');
  ensure(p.minimum<=p.maximum&&p.first<=p.last,'Los límites están invertidos.');
- hub().settings['offer'+kind]={...p,t:s.t};
+ (hub().offers??=[]).push({...p,kind,t:s.t,id:idNext()});
  },empty('Se aplicará solo a solicitudes posteriores. Los gastos legales y de avalúo son pagos externos del titular.'));
 });
 function checkTerms(p,c,r,terms){
@@ -243,7 +249,7 @@ function sanction(q){
 }
 workflows.disburse=id=>{
  const q=byId(hub().queue,id);
- confirmValley('Desembolsar autorización',()=>decideLoan(q,true),L(q.amount)+' · '+(q.destination?'Abono a cuenta '+q.destination:'Salida por caja')+' · vigencia hasta '+when(q.expiry));
+ confirmValley('Aceptar contrato y desembolsar',()=>{q.acceptance={day:dayNo(),client:q.client};decideLoan(q,true)},'Al confirmar se registra la aceptación simulada del titular y la comprobación documental. '+L(q.amount)+' · '+(q.destination?'Abono a cuenta '+q.destination:'Salida por caja')+' · vigencia hasta '+when(q.expiry));
 };
 function checkDelinquency(){
  for(const q of hub().queue)if(q.state==='Autorizada'&&dayNo()>q.expiry)q.state='Expirada';

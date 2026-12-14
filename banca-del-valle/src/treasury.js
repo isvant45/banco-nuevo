@@ -87,14 +87,15 @@ function treasuryPage(){
 }
 function spotTrade(p){
  const m=hub().money[p.currency];ensure(p.currency&&p.qty>0,'Elegí divisa y monto.');
- const base=round2(p.qty*(p.currency===1?s.fx:m.spot)),earn=round2(base*p.spread/100);
+ const ticket=fxTicket(p.qty,p.currency===1?s.fx:m.spot,m.code),before=fxPosition(p.currency);
+ const base=ticket.value,earn=round2(base*p.spread/100);
  assertCoreLimit(p.sell?round2(base+earn):base);
  if(p.currency===1){
-  tradeFX(!p.sell,p.qty);collect(earn);return;
+  tradeFX(!p.sell,p.qty,earn);return;
  }
  if(!p.sell){pay(base-earn);m.qty=round2(m.qty+p.qty)}
  else{ensure(m.qty-p.qty>=m.floor-.000001,'Revisá saldo y reserva en esa divisa.');m.qty=round2(m.qty-p.qty);s.cash+=base+earn}
- s.extra+=earn;
+ s.extra+=earn;recordFX(ticket,p.sell,earn,before);
 }
 workflows.spot=()=>form('Operación de contado',{currency:choice('Divisa',currencyList(),1),sell:choice('Dirección',['Compra','Venta']),qty:amountField('Unidades',100,.01),spread:amountField('Margen %',.5,0,20)},spotTrade);
 workflows.currency=()=>form('Nueva divisa',{code:inputText('Código en mayúsculas'),spot:amountField('HNL por unidad',1,.0001,1e6,.0001),floor:amountField('Reserva mínima')},x=>{
@@ -102,5 +103,5 @@ workflows.currency=()=>form('Nueva divisa',{code:inputText('Código en mayúscul
 });
 function internationalPage(){
  return panel('Posición internacional',command('Comprar o vender','spot',0,'primary')+command('Nueva divisa','currency')+command('Comercio y coberturas','paper')+
- table(['Divisa','HNL por unidad','Efectivo','Depósitos','Cartera','Títulos netos','Neta','Posición HNL','Impacto si +10 %'],fxRows())+link('Transferencias internacionales',35));
+ table(['Divisa','HNL por unidad','Efectivo','Depósitos','Cartera','Títulos netos','Neta','Posición HNL','Impacto si +10 %'],fxRows())+link('Transferencias internacionales',35))+fxLedger();
 }

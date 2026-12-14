@@ -89,8 +89,8 @@ for (const spent of [9999.99,10000,10000.01]) {
     for(let i=0;i<12;i++) assert.equal(g.run('cardClose().fees'),0);
     g.state.plastic.accounts[0].spent = spent;
     const renewal = g.run('cardClose()');
-    assert.equal(renewal.fees, spent<10000 ? 350 : 0);
-    assert.equal(renewal.waived, spent>=10000 ? 1 : 0);
+    assert.equal(renewal.fees, spent<=10000 ? 350 : 0);
+    assert.equal(renewal.waived, spent>10000 ? 1 : 0);
     const copy = game(g.snapshot());
     assert.equal(copy.state.plastic.accounts[0].age,13);
     for(let i=0;i<11;i++) assert.equal(copy.run('cardClose().fees'),0);
@@ -228,8 +228,9 @@ test('Fundación sin cartera, competencia, presupuesto y tesorería',()=>{
   assert.ok(g.run('s.reports[0].operating')>=3*18000);
   reconcile(g);
   const h=game();
-  h.run("s.desk.auto=70;autoLiquidity();post('Línea')");
-  assert.equal(h.run('s.cash'),h.run('totalDeposits()*.7'));
+  h.run("const openingCash=s.cash;s.desk.auto=70;autoLiquidity();post('Propuesta')");
+  assert.equal(h.run('s.cash'),h.run('openingCash'));
+  assert.equal(h.run('hub().fundingProposal.gap'),h.run('round2(totalDeposits()*.7-s.cash)'));
   reconcile(h);
 });
 
@@ -667,11 +668,11 @@ test('H10 · fusión elimina la inversión e incorpora balance sin crear efectiv
 
 test('H11 · déficit, deuda garantizada con recorte del 25 % y pago efectivo',()=>{
  const g=game();
- assert.throws(()=>g.run('emergencyDraw(10000,3)'));
- assert.throws(()=>g.run('emergencyDraw(10000000,3)'));
- g.run("s.bonds.push({name:'Tesoro',amount:40000,rate:6,term:12});pay(40000);post('Compra');emergencyDraw(30000,3)");
+ assert.throws(()=>g.run("emergencyDraw(10000,3,'Dirección')"));
+ assert.throws(()=>g.run("emergencyDraw(10000000,3,'Dirección')"));
+ g.run("s.bonds.push({name:'Tesoro',amount:40000,rate:6,term:12});pay(40000);post('Compra');emergencyDraw(30000,3,'Dirección')");
  assert.equal(g.run('s.debts.at(-1).collateral'),40000);
- assert.throws(()=>g.run('emergencyDraw(1,3)'));
+ assert.throws(()=>g.run("emergencyDraw(1,3,'Dirección')"));
  reconcile(g);
  const copy=game();
  copy.run("cost(s.cash+6e6);closeMonth()");
@@ -784,13 +785,13 @@ test('Actualización f79c4d6 · conserva saldo, tarifas y ACH pendiente sin auto
  reconcile(copy);
 });
 
-test('H06 · exoneración inclusiva en centavos con membresía de L 600',()=>{
+test('H06 · exoneración estricta en centavos con membresía de L 600',()=>{
  for(const v of [9999.99,10000,10000.01]){
   const g=cardGame();
   g.run("s.plastic.plans[0].fee=600");
   for(let t=0;t<12;t++)assert.equal(g.run('cardClose().fees'),0);
   g.state.plastic.accounts[0].spent=v;
-  assert.equal(g.run('cardClose().fees'),v<10000?600:0);
+  assert.equal(g.run('cardClose().fees'),v<=10000?600:0);
  }
 });
 
@@ -988,4 +989,182 @@ test('Comité y contrapropuestas no sustituyen una decisión del jugador',()=>{
  assert.equal(g.run('q.amount'),20000);
  assert.equal(g.run('loansFor(customer.id).length'),0);
  reconcile(g);
+});
+
+const mandateFixture=makeClient+`
+ const pol={...policyBase(),kind:0,segment:0,min:1,max:20000,low:0,high:100,term:48,dti:80,ltv:0,risk:60,returnMin:-100,exposure:2e5,level:2,action:0,mode:2,documents:0,daily:30000};
+ const apply=(amount=20000)=>submitLoan(customer.id,{...application,amount,deferred:1});
+ post('Registro');
+`;
+for(const v of [19999.99,20000,20000.01]){
+ test('F01 · cupo 20000, solicitud '+v,()=>{
+  const g=game();
+  g.run(mandateFixture+`publishMandate(pol);const q=apply(${v});`);
+  assert.equal(g.run('q.state'),v<=20000?'Autorizada':'Pendiente');
+  assert.equal(g.run('policyUsage(hub().policies[0])'),v<=20000?Math.round(v*100):0);
+  reconcile(g);
+ });
+}
+for(const mode of [0,1,2]){
+ test('F02 · modo '+mode+' con solicitud de 20000 y firma simulada',()=>{
+  const g=game();
+  g.run(mandateFixture+`const x=publishMandate({...pol,mode:${mode}});const q=apply();`);
+  if(mode===2)assert.equal(g.run('q.state'),'Autorizada');
+  else{
+   assert.equal(g.run('q.state'),'Pendiente');
+   for(const actor of [1,3,4,11])assert.throws(()=>g.run(`humanDecision(q,true,${actor},1)`),/permisos/);
+   g.run('humanDecision(q,true,2,1)');
+   assert.equal(g.run('q.approver'),g.run('officials[1]'));
+  }
+  g.run("decideLoan(q,true);post('Liquidación')");
+  assert.throws(()=>g.run('decideLoan(q,true)'));
+  reconcile(g);
+ });
+}
+test('F03 · conflicto, tope diario acumulado, pausa, datos ausentes y simulación reversible',()=>{
+ const g=game();
+ g.run(mandateFixture+`const x=publishMandate(pol);const q=apply();const other=apply();`);
+ assert.throws(()=>g.run('publishMandate({...pol,action:1})'),/Conflicto/);
+ assert.match(g.run('other.reason'),/cupo diario/);
+ const initial=g.run('JSON.stringify(s)');
+ g.run('testMandate(x,x.id);for(let i=0;i<5;i++)dryDesk(i)');
+ assert.equal(g.run('JSON.stringify(s)'),initial);
+ assert.match(g.run("assess(customer,{...q,pledge:undefined},rating(customer)).why"),/No evaluable/);
+ g.run("x.active=false;runCoreRole(0)");
+ assert.throws(()=>g.run('decideLoan(q,true)'),/pausada/);
+ assert.equal(g.run('apply().state'),'Pendiente');
+ reconcile(g);
+});
+test('F04 · agenda por hora, pausa entre expedientes y recarga sin duplicación',()=>{
+ const g=game();
+ g.run(mandateFixture+`coreDesk().batch=1;publishMandate({...pol,trigger:1,hour:10,daily:50000});
+ const first=apply(),second=apply();scheduledCredit(9)`);
+ assert.equal(g.run('first.state'),'Pendiente');
+ g.run('scheduledCredit(10);hub().paused=true;scheduledCredit(11)');
+ assert.equal(g.run('first.state'), 'Autorizada');
+ assert.equal(g.run('second.state'),'Pendiente');
+ const copy=game(g.snapshot());
+ copy.run('hub().paused=false;scheduledCredit(12);scheduledCredit(13)');
+ assert.equal(copy.run('policyUsage(hub().policies[0])'),4000000);
+ reconcile(copy);
+});
+test('F05 · techo USD, cotización 25.25, lote, canal inferior y cambio vencido',()=>{
+ const g=game();
+ g.run(mandateFixture+'s.fx=25.25;assertCoreLimit(5050000000)');
+ assert.equal(g.run('fxTicket(200000000,s.fx).value'),5050000000);
+ assert.throws(()=>g.run('fxTicket(200000000.01,s.fx)'));
+ assert.throws(()=>g.run('assertCoreLimit(5050000000.01)'));
+ assert.throws(()=>g.run("payrollBatch({a:0,batch:'FX',items:'1=2777500000,2=2777500000'})"),/Máximo/);
+ g.run("hub().settings.achLimit=500;const spec={kind:24,from:a.id,to:0,amount:501,reference:'LIM',delay:1}");
+ assert.throws(()=>g.run('queueTransfer(spec)'),/ACH/);
+ g.run('const o=queueTransfer({...spec,amount:500,requote:1});walk(1)');
+ assert.throws(()=>g.run('authorize(o)'),/vencida/);
+ assert.equal(g.run('o.held'),0);
+ reconcile(g);
+});
+test('F06 · divisa original, coste promedio y resultado por venta sin doble registro',()=>{
+ const g=game();
+ g.run("tradeFX(true,100);s.fx=28;s.carry+=100;post('Revaluación');tradeFX(false,40)");
+ assert.equal(g.run('hub().fxJournal[0].realized'),40);
+ assert.equal(g.run('hub().fxJournal[0].cost'),1620);
+ assert.equal(g.run('s.book.rows[0].original.qty'),40);
+ reconcile(g);
+});
+test('F07 · elegibilidad de Educación y límites contractuales',()=>{
+ const g=game();
+ g.run(mandateFixture+`const study={...application,kind:13,a:70,b:70,c:70,term:120}`);
+ for(const age of [15,51])assert.throws(()=>g.run('customer.age='+age+';submitLoan(customer.id,study)'),/16 a 50/);
+ assert.throws(()=>g.run('customer.age=16;submitLoan(customer.id,{...study,term:121})'));
+ g.run('s.edu.fund=0;submitLoan(customer.id,study);customer.age=50;submitLoan(customer.id,study)');
+ assert.equal(g.run('s.pending.filter(x=>x.client===customer.id&&x.approved).length'),2);
+});
+test('F08 · cierre repetido y rescate sin garantía se bloquean',()=>{
+ const g=game();
+ assert.throws(()=>g.run("perform(4,10000)"));
+ g.run('closeMonth();s.book.closed=s.t');
+ assert.throws(()=>g.run('closeMonth()'),/duplicado/);
+});
+
+test('F09 · transferencia de crédito comprometida y liquidada por Operaciones',()=>{
+ const g=game();
+ g.run(mandateFixture+`const k=s.cash;
+ const q=submitLoan(customer.id,{...application,deferred:1,destination:a.id,upfront:0,outbound:1});
+ humanDecision(q,true,11,1);decideLoan(q,true);
+ const order=byId(hub().orders,q.order)`);
+ assert.equal(g.run("order.state==='Pendiente'&&a.reserved===20000&&s.cash===k"),true);
+ g.run('authorize(order)');
+ assert.equal(g.run('s.cash===k&&order.held===20000'),true);
+ g.run("s.desk.hour=10;finishOrder(order,'ACK1')");
+ assert.equal(g.run('s.cash===k-20000'),true);
+ const copy=game(g.snapshot());
+ assert.throws(()=>copy.run('decideLoan(hub().queue[0],true)'));
+ assert.throws(()=>copy.run("finishOrder(hub().orders[0],'ACK1')"));
+ reconcile(copy);
+});
+
+test('F10 · versión futura, documento, excepción, pausa y revalidación de cobertura',()=>{
+ const g=game();
+ g.run(mandateFixture+`const x=publishMandate({...pol,mode:1,documents:1,ltv:100});const q=apply();
+ hub().offers=[{...loanOfferDefaults,kind:0,id:idNext(),start:dayNo()+1,processing:77}]`);
+ assert.equal(g.run('q.offer.processing'),0);
+ assert.throws(()=>g.run('humanDecision(q,true,2,0)'));
+ assert.throws(()=>g.run('decideLoan(q,true)'));
+ g.run('humanDecision(q,true,2,1);q.pledge=0');
+ assert.throws(()=>g.run('decideLoan(q,true)'),/cobertura/);
+ g.run('walk(1)');
+ assert.equal(g.run('currentOffer(0).processing'),77);
+ assert.equal(g.run('q.offer.processing'),0);
+ reconcile(g);
+});
+
+test('F11 · minoritarios al 49 %, balance ausente y rescate sin firma',()=>{
+ const g=game();
+ g.run("const x=s.stock[0];Object.assign(x,{held:510000,price:20,owned:true});post('Inversión',null,10200000);const r=hub().rivals.find(a=>a.name===x.name),eq=r.equity;r.assets+=1");
+ assert.throws(()=>g.run('absorb(x)'),/balance/);
+ g.run("r.assets-=1;absorb(x);s.bonds.push({name:'Tesoro',amount:40000,rate:6,term:12});pay(40000);post('Bono')");
+ assert.equal(g.run('hub().mergers[0].minority'),g.run('round2(eq*.49)'));
+ assert.throws(()=>g.run("emergencyDraw(10000,3,'CFO')"),/autorización/);
+ reconcile(g);
+});
+
+test('F12 · cierre con reserva POS sin cobrar y seguro de tarjeta por remitir',()=>{
+ const g=cardGame();
+ g.run(makeClient+`const tc=s.plastic.accounts[0];tc.manual=true;s.plastic.plans[tc.plan].insurance=25;
+ const m={id:idNext(),account:a.id,delay:0,active:false,pending:[],profit:0,sales:2200,returns:0};
+ hub().merchants.push(m);recognizeSale(m,dayNo(),2200,44,107.8,0);closeMonth()`);
+ assert.equal(g.run('s.book.bal.networkDue===220000&&s.book.bal.retained===-10780&&s.book.bal.tradeDue===-204820'),true);
+ assert.equal(g.run('tc.premiumDue'),25);
+ assert.equal(g.run('s.book.bal.premiumReceivable'),2500);
+ reconcile(g);
+});
+
+test('F13 · misma referencia de expediente tras recarga, conflicto e idempotencia',()=>{
+ const g=game();
+ g.run(mandateFixture+`const q=submitLoan(customer.id,{...application,sourceRef:'ABC',deferred:1})`);
+ const copy=game(g.snapshot());
+ const data=JSON.stringify(g.run("({...application,sourceRef:'abc',deferred:1})"));
+ copy.run("const spec="+data+";const c=hub().people[0]");
+ assert.equal(copy.run('submitLoan(c.id,spec).id'),g.run('q.id'));
+ assert.throws(()=>copy.run('submitLoan(c.id,{...spec,amount:100})'),/incompatible/);
+ assert.equal(copy.run('hub().queue.length'),1);
+ reconcile(copy);
+});
+
+test('F14 · prueba acumulada de dos expedientes no consume el presupuesto real',()=>{
+ const g=game();
+ g.run(mandateFixture+'apply();apply()');
+ const before=g.run('JSON.stringify(s)');
+ const preview=g.run('testMandate(pol,0)');
+ assert.match(preview,/Aprobada por motor/);
+ assert.match(preview,/cupo diario/);
+ assert.equal(g.run('JSON.stringify(s)'),before);
+});
+
+test('F15 · migración conserva una regla ambigua sin activar sus facultades',()=>{
+ const g=game();
+ g.run(mandateFixture+"hub().policies.push({...pol,id:idNext(),active:true})");
+ const copy=game(g.snapshot());
+ assert.equal(copy.run("hub().policies[0].review&&hub().policies[0].wasActive&&!hub().policies[0].active"),true);
+ assert.equal(copy.run('hub().policies[0].max'),20000);
+ reconcile(copy);
 });

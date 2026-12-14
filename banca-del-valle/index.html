@@ -236,6 +236,32 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .night :is(.corePreview,.coreMeter){background:#143b45;border-color:#3a6b72;color:#e2f7f2}
 .night .corePreview output{color:#c5fae6}.night .corePreview output[data-error=true]{color:#ffb5bb}
 @media(max-width:650px){.coreHero{grid-template-columns:1fr}.coreHero .row{justify-content:flex-start}}
+.simNotice{color:#455b70;font-size:13px;margin:4px 0 12px}
+#box:has(.policyBody){width:min(1100px,96vw);max-width:none;padding:0;max-height:94dvh}
+#box:has(.policyBody)>.spread{margin:16px 22px}
+.policyBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,30%);gap:18px;padding:0 20px 20px;align-items:start}
+.policyBody fieldset{min-width:0;border:1px solid #91a9b8;border-radius:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;margin:0 0 16px}
+.policyBody legend{font-weight:bold;padding:0 6px}
+.policySide,.policyFoot,.agenda{background:#eef6f5;color:#103f43;padding:16px;border-radius:12px}
+.policySide{position:sticky;top:10px;max-height:65dvh;overflow:auto;white-space:pre-line}
+.policyFoot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;z-index:4;background:#fff;border-top:1px solid #9bb9bc}
+.policyFoot #error{margin:0;flex:1 1 100%;max-height:11vh;overflow:auto}
+.policyFoot #error:empty,[hidden]{display:none!important}
+.night :is(.policyFoot,.policySide,.agenda){background:#193d53;color:#edfaff}
+.night :is(legend,h3,.coreMeter small){color:#e3f6ff}
+.night :is(#error,.fieldError){color:#ffb6b6}
+.fieldError,#error{color:#9e1c2e}
+[aria-invalid=true]{border:2px solid #ba3543}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a46500;outline-offset:2px}
+.night :focus-visible{outline-color:#ffda78}
+@media(max-width:720px){
+ #box:has(.policyBody){width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+ .policyBody{grid-template-columns:minmax(0,1fr);padding:0 12px 14px}
+ .policyBody fieldset{grid-template-columns:1fr}
+ .policySide{position:static;max-height:none}
+ .policyFoot{gap:5px;padding:10px;justify-content:center}
+ .policyFoot button{padding:8px;font-size:13px}
+}
 </style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json,.gz" hidden>
 <script>// core
@@ -277,7 +303,7 @@ const issuers = ['Banco Ceiba', 'Banco Litoral', 'Banco Prisma', 'Banco Norte', 
 const codes = ['CEIB', 'LITO', 'PRIS', 'NORT', 'ATLA', 'CUMB', 'CAFE', 'SOLR', 'MAYA', 'TRIO'];
 issuers.push(...["Banco Horizonte", "Banco Andes", "Banco Capital", "Banco Faro", "Banco Pac\u00edfico", "Banco Delta", "Banco Verde", "Banco Uni\u00f3n", "Financiera Impulso", "Financiera Nexo", "Financiera Ra\u00edces", "Financiera Progreso", "Financiera Solidez", "Financiera Avanza", "Financiera Nova", "Financiera Camino", "Financiera Puente", "Financiera Caribe", "Financiera Horizonte", "Financiera Integral", "Cementos Sierra", "Agro Palma", "Puertos del Sur", "Telecom Valle", "Salud Vital", "Supermercados Lima", "Hoteles Coral", "Aerol\u00ednea Brisa", "Ingenio Real", "Acero Centro", "Agua Clara", "Farmacias Alba", "Minerales Oro", "Seguros Fortaleza", "Frutas Tropicales", "Red Digital", "Gas del Norte", "Naviera Azul", "Motores Sierra", "Papel Centro", "Electro Hogar", "Turismo Bah\u00eda", "Rutas Express", "Alimentos Monte", "Cacao Real", "Maderas R\u00edo"]);codes.push(...["HORI", "ANDE", "CAPI", "FARO", "PACI", "DELT", "VERD", "UNIO", "IMPU", "NEXO", "RAIC", "PROG", "SOLI", "AVAN", "NOVA", "CAMI", "PUEN", "CARI", "FHOR", "INTE", "CEME", "PALM", "PUER", "TELE", "VITA", "LIMA", "CORA", "BRIS", "INGE", "ACER", "AGUA", "ALBA", "MINO", "SEGU", "FRUT", "REDD", "GASN", "NAVI", "MOTO", "PAPE", "ELEC", "BAHI", "RUTA", "ALIM", "CACA", "MADE"]);
 const names = ['Ana Mejía', 'Logística Cortés', 'Daniel Reyes', 'Sofía Cruz', 'Grupo Laurel', 'Marcos López', 'Taller Rivera', 'Elena Flores', 'Comercial Roble', 'Luis Santos', 'Marta Paz', 'Óscar Ríos', 'Alimentos Bosque', 'María García', 'Jorge Díaz', 'Julia Ochoa'];
-const key = 'valle-gestion-4';
+const key = 'valle-facultades-local-v1';
 let page = 0,
   period = 12,
   series = 0,
@@ -403,6 +429,7 @@ function capacity(x,d=dossier(x)){
 }
 function riskOf(x){
  if(x.type===5)return .001;
+ if(x.scale===100)return clamp(.008*Math.exp((88-x.score)/15),.001,.99)/12;
  let c=x.folio?capacity(x):null;
  return (900-x.score)/11000*Math.max(.1,1-s.tech*.09)*(s.staff[0] ? .68 : 1)*(c&&c.left<0?2:c&&c.dti>45?1.5:1);
 }
@@ -433,7 +460,7 @@ function educationPlan(x,n){
 }
 function fileView(x){
  if(x.type===5)return educationFile(x);
- if(x.managed)return '<h2>'+esc(x.name)+'</h2>'+line('Puntaje declarado',x.score)+line('Avalúo',cash(x.pledge,2))+
+ if(x.managed)return '<h2>'+esc(x.name)+'</h2>'+line('Puntaje / '+(x.scale||850),x.score)+line('Avalúo',cash(x.pledge,2))+
   line('Sistema','Cuota nivelada · '+(x.variable?'variable':'fija'))+line('Gracia de capital',x.grace+' meses');
  const d=dossier(x),biz=x.type>=3,id=x.folio,years=2+id%10,person=24+id*7%37;
  const status=d.current?'Mora vigente':d.worst?'Atrasos anteriores':'Pagos al día';
@@ -570,7 +597,7 @@ function cardLeads(plan=-1){
 function cardRenewal(a,p){
  if(!a.age||a.age%12||a.renewedAt===a.age)return false;
  a.renewedAt=a.age;
- const free=cents(a.spent)>=cents(p.waive);
+ const free=cents(a.spent)>cents(p.waive);
  a.due=free?0:p.fee;a.remaining=a.due?p.installments:0;
  a.renewal='Año '+(1+a.age/12)+' · '+(free?'Exonerada':p.fee?'Membresía aplicada':'Sin costo');
  cardRecord(a,a.renewal+' · Consumo '+native(a.spent)+' · '+native(a.due));
@@ -632,7 +659,7 @@ function cardForm(i){
  modal(newPlan?'Crear tarjeta':'Editar tarjeta','<div class="ccForm">'+
  group([textInput('Nombre','name'),textInput('Categoría','tier')])+
  group([f('Límite desde (L)','min',1),f('Límite hasta (L)','max',1),f('Interés anual (%)','apr',0,100,.01)],'trio')+
- '<h3>Seguro y membresía</h3>'+group([f('Seguro mensual (L)','insurance'),f('Membresía anual (L)','fee',0,1e8,.01),f('Cuotas de la membresía','installments',1,12),f('Mínimo para exonerar en 12 meses (L)','waive',0,1e8,.01)])+
+ '<h3>Seguro y membresía</h3>'+group([f('Seguro mensual (L)','insurance'),f('Membresía anual (L)','fee',0,1e8,.01),f('Cuotas de la membresía','installments',1,12),f('Superar para exonerar en 12 meses (L)','waive',0,1e8,.01)])+
  empty('Primer año gratis. Al iniciar cada año siguiente se compara el consumo del año anterior con el umbral. El seguro se transfiere a la aseguradora.')+
  '<h3>Plan de lealtad</h3>'+group([f('US$ de compra por punto','usd',.01,10000,.01),f('Lempiras por punto','worth',0,1000,.01),f('Tope de puntos por año','cap',0,1e7)],'trio')+
  '<p id="rewardExample"></p><h3>Política de emisión</h3>'+
@@ -678,7 +705,7 @@ function designCard(p,i){
  return card('<div class="spread">'+pill(['Manual','Automática','Pausada'][p.mode])+btn('Editar','cardForm('+i+')')+'</div>',
  '<div class="ccFace theme'+i%4+'"><div class="spread"><strong>'+esc(p.name)+'</strong><small>'+esc(p.tier)+'</small></div><div class="ccChip"></div><div class="spread">•••• &nbsp; •••• &nbsp; •••• &nbsp; '+String(i+1).padStart(4,'0')+'<b>VALLE</b></div></div>'+
  line('Límite',money(p.min)+' – '+money(p.max))+line('Seguro mensual',cash(p.insurance))+line('Membresía desde año 2',cash(p.fee)+' · '+p.installments+' cuota(s)')+
- line('Exoneración anual','Desde '+cash(p.waive,2))+line('Tasa anual',pct(p.apr))+line('Un punto por','US$ '+num(p.usd,2))+line('Valor por punto','L '+num(p.worth,2))+line('Puntaje',p.low+' – '+p.high)+line('Ingreso bruto mensual',money(p.from)+' – '+money(p.to))+line('Emitidas',s.plastic.accounts.filter(x=>x.plan===i).length));
+ line('Exoneración anual','Más de '+cash(p.waive,2))+line('Tasa anual',pct(p.apr))+line('Un punto por','US$ '+num(p.usd,2))+line('Valor por punto','L '+num(p.worth,2))+line('Puntaje',p.low+' – '+p.high)+line('Ingreso bruto mensual',money(p.from)+' – '+money(p.to))+line('Emitidas',s.plastic.accounts.filter(x=>x.plan===i).length));
 }
 function cardsPage(){
  const l=s.plastic,plan=x=>l.plans[x.plan],m=l.monthly[0];
@@ -715,7 +742,7 @@ function initialCatalog(){
  return products;
 }
 const capOptions=['Máximo fijo','Básica · Plazo fijo de mercado','Élite · Plazo fijo de mercado + 3 puntos'];
-function marketCap(mode){return round2(reference('dr',2)+(mode===2?3:0))}
+function marketCap(mode){const market=reference('dr',2);ensure(Number.isFinite(market),'Falta referencia del plazo fijo.');return round2(market+(mode===2?3:0))}
 function syncIncrementa(){
  if(!s.retail)return;
  function update(p){
@@ -781,6 +808,7 @@ function saveDeposit(i){
  s.retail.plans[i]=p;categoryFilter=p.category;
 }
 function openDeposit(i){
+ ensure(!s.retail.plans[i].retired,'Producto retirado.');
  const p=s.retail.plans[i],x=nextSaver(),cardAllowed=[7,8].includes(p.category);
  modal('Apertura · '+esc(p.name),line('Titular simulado',esc(x.name))+line('Mínimo de apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+
  (p.category===9?capLine(p):'')+
@@ -797,6 +825,7 @@ function openDeposit(i){
  };
 }
 function startDeposit(i){
+ ensure(!s.retail.plans[i].retired,'Producto retirado.');
  const p=s.retail.plans[i],who=nextSaver(),balance=value('firstDeposit'),lib=s.plastic;
  assertCoreLimit(balance);
  ensure(balance>=p.open,'No alcanza el mínimo de apertura.');
@@ -837,7 +866,9 @@ function saverDetails(i){
 }
 function catalog(){
  const r=s.retail;
- const intro=card('Cuentas por categoría','<div class="row">'+['Productos','Cuentas abiertas · '+r.accounts.length,'Captación general'].map((x,i)=>btn(x,'savingsTab='+i+';render()',savingsTab===i?'primary':'')).join('')+'</div>'+line('Depósitos totales',money(totalDeposits()))+line('Saldo de cuentas individuales',money(productBalance())),'section');
+ const intro=card('Cuentas por categoría','<div class="row">'+['Productos','Cuentas abiertas · '+r.accounts.length,'Captación agregada simulada','Vencimientos','Disponibilidad'].map((x,i)=>btn(x,'savingsTab='+i+';render()',savingsTab===i?'primary':'')).join('')+'</div>'+line('Depósitos totales',money(totalDeposits()))+line('Captación agregada simulada',L(sum(s.dep)))+line('Saldos de cuentas individuales',L(productBalance()))+empty('El total suma la captación estadística sin cuentas nominativas y los saldos individuales una sola vez.'),'section');
+ if(savingsTab===3)return intro+panel('Vencimientos',rowsOf('Cuenta|Vence|Devengado',hub().terms,x=>[x.account,when(x.until),L(x.interest)]));
+ if(savingsTab===4)return intro+panel('Disponibilidad',rowsOf('Cuenta contable|Titular|Saldo|Disponible|Retenido o restringido|Devengado',r.accounts,a=>['D'+a.id,esc(a.holder),L(a.balance),L(spendable(a)),L(a.balance-spendable(a)),L(termOf(a)?.interest||a.unpaid||0)]));
  if(savingsTab===2)return intro+depositSummary();
  if(savingsTab===1)return intro+card('Cuentas individuales',empty('El saldo mínimo del mes determina si la cuenta gana intereses. Los abonos se capitalizan al cierre.')+(r.accounts.length?table(['Titular','Producto','Saldo','Tasa anual','Último interés','Acción'],r.accounts.map((a,i)=>[esc(a.holder),esc(a.p.name),cash(a.balance,2),pct(a.current),cash(a.last,2),btn('Gestionar','saverDetails('+i+')')])):empty('Abrí una cuenta desde Productos.'))+btn('Volver al catálogo','savingsTab=0;render()'));
  const items=r.plans.map((p,i)=>({p,i})).filter(({p})=>categoryFilter===-1||p.category===categoryFilter);
@@ -845,7 +876,7 @@ function catalog(){
  empty('Los máximos de Incrementa Básica y Élite siguen el plazo fijo del mercado incluso en modo manual. La tasa aplicada nunca supera el máximo vigente. Incrementa sube la tasa si el saldo mínimo mensual se mantiene o aumenta y cumple el mínimo exigido. Si baja, vuelve a la tasa inicial. Por debajo del mínimo no se pagan intereses ese mes.')+
  group(items.map(({p,i})=>card(esc(p.name),pill(families[p.category])+line('Apertura',cash(p.open))+line('Mínimo mensual',cash(p.minimum))+line('Tasa anual',pct(p.rate))+
  (p.category===9?line('Aumento mensual',num(p.step,2)+' puntos')+capLine(p):[7,8].includes(p.category)?empty('Tarjeta de crédito opcional al abrir.'):'')+
- '<div class="row">'+action('Abrir','showDeposit',i)+btn('Editar','accountEditor('+i+')')+action('Eliminar','removeDeposit',i,'danger')+'</div>')),'calls');
+ '<div class="row">'+(p.retired?pill('⏸ Retirado'):action('Abrir','showDeposit',i)+btn('Editar','accountEditor('+i+')')+action('Retirar','removeDeposit',i,'danger'))+'</div>')),'calls');
 }
 
 
@@ -1360,6 +1391,7 @@ function validCareer(o){
 
 function migrate(){
  initValley();
+ for(const p of hub().policies)if(!p.schema){p.schema=1;p.review=true;p.wasActive=p.active;p.active=false}
  initNetwork();
  initCareer();
  if(s.agents){upgrade();initDesk();return}
@@ -1546,6 +1578,7 @@ function approve(x,by='Dirección') {
   assertCoreLimit(x.amount);
   ensure(s.pending.includes(x),'Esta solicitud ya se procesó.');
   if(x.type===5){
+    assertCoreLimit(round2(x.amount*2));
     ensure(x.approved,'Falta aprobación académica.');
     const missing=[];
     if(s.edu.fund<x.amount)missing.push('saldo del fideicomiso');
@@ -1564,6 +1597,7 @@ function approve(x,by='Dirección') {
 }
 // Los préstamos se amortizan a capital constante y la financiación vence al final del plazo.
 function closeMonth(){
+ checkWriter();
  ensure(!hub().unsettled,'Pagá las obligaciones vencidas antes de cerrar.');
  return rollbackScope(()=>{
   ensure(!s.book.bal.error&&s.book.closed!==s.t,'Cierre bloqueado por diferencias o período duplicado.');
@@ -1735,7 +1769,7 @@ function closePeriod() {
     const shortfall=round2(-s.cash);
     s.cash=0;
     hub().unsettled=(hub().unsettled||0)+shortfall;
-    if(hub().coreDesk?.enabled.includes(1))runCoreRole(1);
+    if(hub().coreDesk?.enabled.includes(1))runCoreRole(1,dayNo(),2);
     log('Déficit de liquidación '+L(shortfall)+' · obligaciones vencidas. Revisá Tesorería.');
   }
   let ok = ratio() >= simReg().solvency && liquidity() >= simReg().liquidity;
@@ -1872,7 +1906,7 @@ function finance() {
   return group([card('Obtener fondos', select('Fuente', 'source', sources) + field('Monto (L)', 'amount', 1000000, 10000, 1e9) + select('Plazo de la deuda', 'length', ['3 meses', '12 meses', '36 meses']) + action('Revisar condiciones', 'quote')), card('Estructura de capital', line('Fondos propios', money(capital())) + line('Deuda financiera', money(debt())) + line('Tu participación', pct(s.ownership)) + line('Acciones en bolsa', s.listed ? 'Sí' : 'Sin cotizar') + empty('El crédito aporta liquidez. Emitir acciones aumenta el patrimonio y reduce tu porcentaje de propiedad. La oferta pública inicial exige licencia 3 y tres meses rentables.') + (s.listed ? '' : action('Salir a bolsa', 'ipo')))]) + card('Deudas y vencimientos', table(['Fuente', 'Principal', 'Interés anual', 'Meses', 'Acción'], s.debts.map((x, i) => [x.name, money(x.amount), pct(x.rate), x.term, action('Amortizar', 'repay', i, '')])));
 }
 function banks() {
-  return blocksView()+card('Entidades bajo tu control',privateIds.some(i=>stakeholder(i).owned)?privateIds.filter(i=>stakeholder(i).owned).map(i=>{const x=stakeholder(i);return line(x.name,x.absorbed?'Fusionada · '+money(x.converted):hub().rivals.some(r=>r.name===x.name)?action('Incorporar balance','absorb',i):pill('Sin balance individual'))}).join(''):empty('Completá la compra del 51 % en la tabla de bancos y financieras para habilitar la absorción.'),'section')+card(publicBank+' · Banco público',empty('Propiedad exclusiva del Estado. No admite accionistas privados, compraventa ni fusiones. Compite en las licitaciones y ofrece crédito interbancario.')+line('Capital estatal',money(stateWorth()))+btn('Hablar con Isabel Paz','privateChat(6)','primary')+' '+link('Licitaciones',17),'section')+card('Cooperativas de ahorro y crédito',table(['Cooperativa','Gerencia','Relación'],bankList.slice(27).map((name,k)=>isEmployer(k+27)?null:[name,btn(directors[k+27],'privateChat('+(k+27)+')'),s.alliances.includes(k+27)?pill('Aliada'):action('Asociar · '+money(80000),'ally',k+27,'')]).filter(Boolean)),'section')+card('Bancos y financieras', empty('Un convenio genera ' + money(15000) + ' mensuales. Para adquirir el control, completá el 51 % con una prima del 10 % sobre las acciones faltantes. La filial aportará ' + money(175000) + ' al mes.') + table(['Entidad','CEO', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], privateIds.filter(i=>!isEmployer(i)).map(i=>{const x=stakeholder(i);return [x.name,btn(directors[i],'privateChat('+i+')'), money(x.price * 1e6), pct(x.held / 1e4), x.absorbed?pill('Absorbida'):x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.absorbed?'Caja +'+money(x.converted):x.owned?action('Fusionar y cobrar','absorb',i):action('Tomar control','merge',i)]})) + empty('Cada convenio cuesta ' + money(80000) + '. Al tomar control se extingue el convenio. Al fusionar se incorpora el balance, se elimina la inversión y cesa el ingreso fijo de la filial.'));
+  return blocksView()+card('Entidades bajo tu control',privateIds.some(i=>stakeholder(i).owned)?privateIds.filter(i=>stakeholder(i).owned).map(i=>{const x=stakeholder(i);return line(x.name,x.absorbed?'Fusionada · '+money(x.converted):hub().rivals.some(r=>r.name===x.name)?action('Incorporar balance','absorb',i):pill('Sin balance individual'))}).join(''):empty('Completá la compra del 51 % en la tabla de bancos y financieras para habilitar la absorción.'),'section')+card(publicBank+' · Banco público',empty('Propiedad exclusiva del Estado. No admite accionistas privados, compraventa ni fusiones. Compite en las licitaciones y ofrece crédito interbancario.')+line('Capital estatal',money(stateWorth()))+btn('Hablar con Isabel Paz','privateChat(6)','primary')+' '+link('Licitaciones',17),'section')+card('Cooperativas de ahorro y crédito',table(['Cooperativa','Gerencia','Relación'],bankList.slice(27).map((name,k)=>isEmployer(k+27)?null:[name,btn(directors[k+27],'privateChat('+(k+27)+')'),s.alliances.includes(k+27)?pill('Aliada'):action('Asociar · '+money(80000),'ally',k+27,'')]).filter(Boolean)),'section')+card('Bancos y financieras', empty('Un convenio genera ' + money(15000) + ' mensuales. Para adquirir el control, completá el 51 % con una prima del 10 % sobre las acciones faltantes. La filial aportará ' + money(175000) + ' al mes.') + table(['Entidad','CEO', 'Capitalización', 'Participación', 'Relación', 'Inversión para control', 'Acción'], privateIds.filter(i=>!isEmployer(i)).map(i=>{const x=stakeholder(i);return [x.name,btn(directors[i],'privateChat('+i+')'), money(x.price * 1e6), pct(x.held / 1e4), x.absorbed?pill('Absorbida'):x.owned ? pill('Filial') : s.alliances.includes(i) ? pill('Aliado') : action('Asociar', 'ally', i, ''), money(Math.max(0, 510000 - x.held) * x.price * 1.1), x.absorbed?'Inversión eliminada '+money(x.converted):x.owned?action('Incorporar balance','absorb',i):action('Tomar control','merge',i)]})) + empty('Cada convenio cuesta ' + money(80000) + '. Al tomar control se extingue el convenio. Al fusionar se incorpora el balance, se elimina la inversión y cesa el ingreso fijo de la filial.'));
 }
 function team() {
   return corePeoplePanel()+group([card('Comité ejecutivo', table(['Cargo', 'Efecto', 'Sueldo mensual', ''], ['Riesgos', 'Finanzas', 'Mercadeo', 'Operaciones'].map((x, i) => [x, ['Reduce impagos 32 %', 'Reduce costo de deuda 0,75 puntos', 'Acelera captación', 'Mejora confianza'][i], cash([37000, 44000, 35000, 39000][i]), action(s.staff[i] ? 'Desvincular' : 'Contratar', 'hire', i, '')]))), card('Tecnología y seguridad', line('Banca digital', s.tech + ' / 5') + empty('Cada mejora aumenta la capacidad y reduce el riesgo de impagos.') + (s.tech < 5 ? action('Mejorar por ' + cash(s.tech * 350000), 'tech') : '') + line('Continuidad operativa', s.security + ' / 5') + empty('Reduce las interrupciones y pérdidas operativas.') + (s.security < 5 ? action('Reforzar por ' + cash(s.security * 120000), 'secure') : ''))], 'split');
@@ -1915,7 +1949,11 @@ function loanTerms(i) {
 }
 function act(kind, i = 0) {
   let old = structuredClone(s);
+  const ownQueue=archiveQueue===null;
+  if(ownQueue)archiveQueue=[];
+  let confirmed=true;
   try {
+    checkWriter();
     ensure(!s.ended, 'El mandato terminó. Elegí otra entidad en Mi carrera.');
     if(['merge','ally','chatLoan'].includes(kind))ensure(!isEmployer(i),'Es tu propia entidad.');
     let message = 'Cambios guardados.',
@@ -1946,8 +1984,8 @@ function act(kind, i = 0) {
       case 'saveDeposit':saveDeposit(i);message='Producto guardado.';break;
       case 'startDeposit':startDeposit(i);message='Cuenta abierta.';break;
       case 'removeDeposit':
-        if(!confirm('¿Eliminar '+s.retail.plans[i].name+' del catálogo? Las cuentas existentes seguirán activas.'))return;
-        s.retail.plans.splice(i,1);message='Producto retirado.';break;
+        if(!confirm('¿Retirar '+s.retail.plans[i].name+' del catálogo? Las cuentas existentes seguirán activas.'))return;
+        s.retail.plans[i].retired=true;message='Producto retirado.';break;
       case 'cashIn':
       case 'cashOut':
       case 'closeDeposit': {
@@ -2255,12 +2293,18 @@ function act(kind, i = 0) {
     render();
     notify(displayLog(message));
   } catch (err) {
+    confirmed=false;
     s = old;
     let error = $('error');
     if ($('box').open && error) {
       error.textContent = err.message;
       error.className = 'down';
     } else notify(err.message);
+  } finally {
+    if(ownQueue){
+     const batch=archiveQueue;archiveQueue=null;
+     if(confirmed)for(const args of batch)archive(...args);
+    }
   }
 }
 // La emisión cambia el porcentaje del fundador. El préstamo aumenta el pasivo.
@@ -2496,12 +2540,12 @@ function installment(x){
  const principal=x.grace?0:x.term===1?x.amount:clamp(round2(payment(x.amount,x.rate,x.term)-interest),0,x.amount);
  return {interest,principal};
 }
-function originate(name,amount,rate,term,grace,pledge,variable,score,internal=false){
+function originate(name,amount,rate,term,grace,pledge,variable,score,internal=false,internalScore=false){
  assertCoreLimit(amount);
- ensure(name.trim()&&amount>0&&grace<term&&score>=500,'Revisá titular, plazo, gracia y puntaje mínimo de 500.');
+ ensure(name.trim()&&amount>0&&grace<term&&(internalScore?score>=0&&score<=100:score>=500),'Revisá titular, plazo, gracia y puntaje mínimo de 500.');
  ensure((internal||s.cash-amount>=totalDeposits()*simReg().reserve/100)&&capital()>=(credit()+amount+stocks()*1.5)*simReg().solvency/100,'Liquidez o solvencia insuficiente.');
  const x={name,amount,original:amount,term,grace,rate,score,pledge,variable,spread:rate-s.base,
-  type:0,folio:++s.serial,managed:true,arrears:0,provision:0,duration:term,asOf:s.t,initialRate:rate};
+  type:0,scale:internalScore?100:850,folio:++s.serial,managed:true,arrears:0,provision:0,duration:term,asOf:s.t,initialRate:rate};
  if(!internal)pay(amount);s.loans.push(x);s.audit.unshift({...x,by:'Mesa de crédito'});
  return x;
 }
@@ -2593,7 +2637,7 @@ function risks(){
 }
 function settlement(kind,from,to,v,fee,reference=''){
  assertCoreLimit(v);
- ensure(!reference||!hub().orders.some(o=>o.reference.toUpperCase()===reference.toUpperCase())&&!s.desk.operations.some(a=>a.reference?.toUpperCase()===reference.toUpperCase()),'Esta referencia ya fue liquidada.');
+ ensure(!reference||!(hub().receiptKeys||[]).includes(reference.toUpperCase())&&!hub().orders.some(o=>o.reference.toUpperCase()===reference.toUpperCase())&&!s.desk.operations.some(a=>a.reference?.toUpperCase()===reference.toUpperCase()),'Esta referencia ya fue liquidada.');
  ensure(rails[kind]&&fee>=0&&fee<=10,'Canal o comisión inválidos.');
  const a=s.retail.accounts[from],b=s.retail.accounts[to],charge=round2(v*fee/100);
  ensure(a&&v>0&&v<=a.balance,'Saldo de origen insuficiente.');
@@ -2607,22 +2651,24 @@ function settlement(kind,from,to,v,fee,reference=''){
  transactionLine(b,v-(kind===1?charge:0),rails[kind]);
  if(kind===1)s.extra+=charge;
  const receipt={id:(s.desk.operations[0]?.id||0)+1,reference,t:s.t,day:s.day,kind,from:a.id,to:kind===2?null:b.id,v,fee:kind===1?charge:0};
+ if(reference)(hub().receiptKeys??=[]).push(reference.toUpperCase());
  s.desk.operations.unshift(receipt);s.desk.operations.length=Math.min(500,s.desk.operations.length);
 }
 function usdPosition(){return round2(s.desk.usd+hub().money[1].qty)}
-function tradeFX(buy,v){
- assertCoreLimit(round2(v*s.fx));
+function tradeFX(buy,v,spread=0){
+ const ticket=fxTicket(v,s.fx),before=usdPosition();
  const m=hub().money[1];
  ensure(buy||round2(usdPosition()-v)>=m.floor,'Saldo en USD insuficiente.');
  if(m.qty>0){
   s.carry+=round2(m.qty*(s.fx-m.spot));
   s.desk.usd=usdPosition();m.qty=0;
  }
- const cost=round2(v*s.fx);
+ const cost=ticket.value;
  ensure(v>0&&cost>0,'Monto inválido.');
  if(buy)pay(cost);
  else{ensure(s.desk.usd>=v,'Saldo en USD insuficiente.');s.cash+=cost}
  s.desk.usd=round2(s.desk.usd+(buy?v:-v));
+ if(spread)collect(spread);recordFX(ticket,!buy,spread,before);
 }
 const rails=['Transferencia interna','Compra POS','ACH saliente'];
 function payments(){
@@ -2636,24 +2682,22 @@ function payments(){
 }
 function creditDesk(){
  const active=s.loans.filter(x=>x.managed);
- return card('Crédito de cuota nivelada',group(['<label class="field">Titular<input id="borrower" maxlength="60"></label>',
+ return card('Nueva solicitud · HNL',group(['<label class="field">Titular<input id="borrower" maxlength="60"></label>',
  field('Principal HNL','principal',20000,1,1e8,.01),field('Tasa anual (%)','annual',12,0,45,.01),field('Plazo total en meses','tenor',24,1,360),
- field('Gracia de capital en meses','grace',0,0,359),field('Garantía HNL','pledge',0,0,1e9,.01),field('Puntaje','rating',750,500,850),
+ field('Gracia de capital en meses','grace',0,0,359),field('Garantía HNL','pledge',0,0,1e9,.01),field('Seguro mensual HNL','quickInsurance',0,0,1e6,.01),field('Comisión anual %','quickFee',0,0,100,.01),
  select('Desembolso','quickDestination',['Caja · nuevo expediente',...s.retail.accounts.map(a=>esc(a.holder)+' #'+a.id)]),field('Ingreso nuevo titular','quickIncome',35000,1,1e9),field('Gastos nuevo titular','quickExpenses',10000,0,1e9),
  select('Tasa','floating',['Fija','Variable · referencia + diferencial inicial'],0)],'trio')+
  empty('Durante la gracia se pagan intereses. En mora se suspenden las cuotas hasta regularizar. En nuevos expedientes se adjudica el bien al vencer la gestión de cobro. La subasta genera efectivo. La cartera anterior conserva sus condiciones.')+
- btn('Ver cronograma','schedule()')+action('Desembolsar','originate'),'section')+
- card('Cobranza y reestructuración',table(['Cliente','Saldo','Tasa','Meses en mora','Estimación','Gestión'],active.map(x=>[esc(x.name),cash(x.amount,2),pct(x.rate),x.arrears,cash(x.provision,2),btn('Gestionar','manage('+x.folio+')')]))+
- table(['Castigado','Por recuperar','Acción'],s.desk.losses.filter(x=>x.balance).map(x=>[esc(x.name),cash(x.balance,2),btn('Recuperar','manage('+x.folio+',true)')])),'section');
+ btn('Ver cronograma','schedule()')+action('Enviar a evaluación','originate')+link('Bandeja de solicitudes',33)+'<output class="corePreview" id="quickView"></output>','section')+
+ card('Cartera',table(['Cliente','Saldo','Tasa','Meses en mora','Estimación','Gestión'],active.map(x=>[esc(x.name),cash(x.amount,2),pct(x.rate),x.arrears,cash(x.provision,2),btn('Gestionar','manage('+x.folio+')')])))+
+ card('Mora y cobranza',link('Abrir cobranza',37)+
+ table(['Castigado','Por recuperar','Acción'],s.desk.losses.filter(x=>x.balance).map(x=>[esc(x.name),cash(x.balance,2),btn('Recuperar','manage('+x.folio+',true)')])),'section')+panel('Garantías',rowsOf('Folio|Titular|Avalúo|Estado',active.filter(x=>x.pledge),x=>[x.folio,esc(x.name),L(x.pledge),x.arrears?'En mora':'Al día']));
 }
 function schedule(){
- const x={amount:value('principal'),rate:value('annual'),term:value('tenor'),grace:value('grace')},rows=[];
- if(x.grace>=x.term)return notify('La gracia debe ser menor al plazo.');
- while(x.term){
-  const p=installment(x);x.term--;if(x.grace)x.grace--;x.amount=round2(x.amount-p.principal);
-  rows.push([rows.length+1,cash(p.principal,2),cash(p.interest,2),cash(p.principal+p.interest,2),cash(x.amount,2)]);
- }
- modal('Proyección a la tasa actual',table(['Mes','Principal','Interés','Cuota','Saldo'],rows));
+ const p={amount:value('principal'),rate:value('annual'),term:value('tenor'),grace:value('grace'),feePct:value('quickFee'),insurance:value('quickInsurance')};
+ if(p.grace>=p.term)return notify('La gracia debe ser menor al plazo.');
+ modal('Cronograma de borrador · HNL',empty('Cerrá la proyección para ajustar los parámetros antes de enviar.')+
+ table(['Mes','Saldo','Principal','Interés','Diferido','Seguro','Comisión','Impuesto','Cuota','Final'],scheduleRows({...p,duration:p.term})));
 }
 function manage(id,bad=false){
  const x=(bad?s.desk.losses:s.loans).find(x=>x.folio===id);
@@ -2667,10 +2711,11 @@ function randomValley(){
  return (s.desk.seed=(Math.imul(s.desk.seed,1664525)+1013904223)>>>0)/4294967296;
 }
 function walk(days){
+ checkWriter();
  if(s.ended||days<=0)return;
  s.desk.seed??=s.desk.marketSeed??Math.floor(Math.random()*4294967296);
  return rollbackScope(()=>{
-  if(hub().unsettled&&hub().coreDesk?.enabled.includes(1))runCoreRole(1);
+  if(hub().unsettled&&hub().coreDesk?.enabled.includes(1))runCoreRole(1,dayNo(),2);
   while(days-->0&&!s.ended&&!hub().unsettled){
    moveMarket();advanceAux(dayNo());post('Movimiento de mercado');
    s.day++;
@@ -2701,7 +2746,7 @@ function fastForward(n){
   n=serialDay(target,value('day'))-dayNo();
   if(n<1)return notify('Elegí una fecha posterior.');
  }
- if(!n){s.desk.hour=(s.desk.hour+1)%24;if(!s.desk.hour)n=1}
+ if(!n){s.desk.hour=(s.desk.hour+1)%24;if(!s.desk.hour)n=1;else rollbackScope(()=>scheduledCredit(s.desk.hour))}
  if(n<=90){try{walk(n);render()}catch(e){render();notify(e.message)}return}
  clockStart();
  timer=setInterval(()=>{
@@ -2814,7 +2859,7 @@ function business(){
  field('Presupuesto mensual operativo HNL','budget',d.budget??500000,0,1e9)+
  (r&&d.budget!==undefined?line('Último gasto menos presupuesto actual',cash(r.operating-d.budget)):'')+
  field('Meta automática de caja sobre depósitos (%) · 0 desactiva','buffer',d.auto||0,0,100)+
- empty('Si falta caja al cierre, se solicita una línea a tres meses por la diferencia a referencia + 2.5 puntos. La deuda total no puede superar tres veces el patrimonio.')+
+ empty('La meta genera una propuesta de fondeo. Dirección debe autorizar el crédito garantizado en Tesorería.')+
  select('Competencia de captación','compete',['Solo referencia general','Incluir ofertas rivales'],d.compete?1:0)+
  action('Guardar estrategia','strategy')),
  card('Tasas rivales de plazo fijo',empty('Proyección para el próximo cierre. Cada entidad ajusta su oferta según su diferencial, el mercado y tu tasa. La opción de competencia añade hasta ±3 puntos al crecimiento mensual.')+
@@ -2827,11 +2872,11 @@ function business(){
 }
 function autoLiquidity(){
  const gap=round2(s.desk.auto*totalDeposits()/100-s.cash);
- if(!s.desk.auto||gap<=0)return;
- const v=Math.min(gap,Math.floor(3*capital()-debt()));
- if(v<=0)return;
- s.debts.push({name:'Línea automática',amount:v,rate:s.base+2.5,term:3});s.cash+=v;
- log('Tesorería · Línea automática · '+cash(v));
+ if(hub().paused||!s.desk.auto||gap<=0)return;
+ const h=hub();
+ if(h.fundingProposal?.month===s.t)return;
+ h.fundingProposal={month:s.t,gap,term:3,rate:s.base+9};
+ log('Tesorería · Faltante proyectado '+L(gap)+' · requiere línea garantizada y firma de Dirección.');
 }
 
 function financialAnalysis(p,rate,n,flow,discount){
@@ -3017,18 +3062,21 @@ function form(title,schema,fn,note='',submit='Confirmar',preview=null){
   for(const k of Object.keys(schema))$('op_'+k).addEventListener('input',update);
   dialogTask.previewUpdate=update;update();
  }
+ configureForm(title,schema);
  $('box').scrollTop=0;
 }
 function readValley(schema){
  const data={};
  for(const [k,[label,v]] of Object.entries(schema)){
   const node=$('op_'+k);
+  if(!node.checkValidity()||!node.value.trim())detailError(node,label);
   ensure(node.checkValidity()&&node.value.trim()!=='','Revisá '+label);
   data[k]=typeof v==='string'?node.value.trim():value('op_'+k);
  }
  return data;
 }
 function atomic(label,fn){
+ checkWriter();
  ensure(!s.ended,'Mandato terminado.');
  const before=capital();
  return rollbackScope(()=>{
@@ -3073,6 +3121,9 @@ function ledgers(){
 function validValley(o){
  const h=o.valle;if(h===undefined)return true;
  if(!h||h.version!==1||!Number.isSafeInteger(h.serial)||h.serial<0||!Number.isSafeInteger(h.through)||h.through>serialDay(o.t,o.day,o))return false;
+ if(!Array.isArray(h.policies)||h.policies.some(x=>!x||x.schema===2&&(!Number.isSafeInteger(x.id)||!Number.isSafeInteger(x.root)||!policyModes[x.mode]||!triggers[x.trigger]||!catalogues.levels[x.level]||!Number.isFinite(x.daily)||x.daily<0||x.start>x.end)))return false;
+ if(h.depositFees&&(!Array.isArray(h.depositFees)||h.depositFees.some(x=>!x||!Number.isSafeInteger(x.id)||!Number.isSafeInteger(x.start))))return false;
+ if(h.offers&&(!Array.isArray(h.offers)||h.offers.some(x=>!x||!Number.isSafeInteger(x.id)||!catalogues.loans[x.kind]||!Number.isSafeInteger(x.start))))return false;
  const d=h.coreDesk;
  if(d!==undefined&&(!d||typeof d!=='object'||!Array.isArray(d.enabled)||d.enabled.some(i=>!Number.isInteger(i)||!coreRoles[i])||
   !Array.isArray(d.log)||d.log.some(r=>!r||!coreRoles[r.role])||!Number.isInteger(d.batch)||d.batch<1||d.batch>100||
@@ -3093,7 +3144,7 @@ function archive(type,id,data){
  if(typeof indexedDB==='undefined'||!hub())return;
  const prefix=hub().origin??=(globalThis.crypto?.randomUUID?.()||String(Date.now()));
  if(!vaultDB)vaultDB=new Promise((resolve,reject)=>{
-  const r=indexedDB.open('valle-archivo',1);
+  const r=indexedDB.open('valle-archivo-laboratorio',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('records');
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
  });
@@ -3133,8 +3184,9 @@ function advanceAux(today){
  if(h.through>=today)return;
  const opening=capital(),before=s.cash,base=s.extra,spent=s.expense;
  for(const a of s.retail.accounts)if(a.conditions){a.balanceDays=(a.balanceDays||0)+1;a.balanceSum=(a.balanceSum||0)+a.balance}
+ scheduledCredit(23);
  accrueTerms(today);markMarket(today);checkDelinquency();creditStatements(today);
- if(h.coreDesk?.enabled.includes(2))runCoreRole(2,today);
+ if(!h.paused&&h.coreDesk?.enabled.includes(2))runCoreRole(2,today,1);
  else for(const o of h.orders)if(o.to&&o.state==='En procesamiento'&&o.due<=today)finishOrder(o);
  for(const m of h.merchants)merchantDay(m,today);
  for(const a of h.cases)if(a.state==='En curso'&&a.due<=today){
@@ -3158,7 +3210,7 @@ function auxiliaryMonth(){
  for(const x of h.merchants)merchantClose(x);
  for(const a of s.retail.accounts)if(a.conditions)retailClose(a);
  evolve();peopleMonth();enterpriseMonth();autopilot();
- for(const role of h.coreDesk?.enabled||[])if(role!==2&&role!==1)runCoreRole(role);
+ for(const role of new Set([...(h.coreDesk?.enabled||[]),...h.policies.filter(x=>activePolicy(x)&&x.trigger===2).map(()=>0)]))if(role!==2&&role!==1)runCoreRole(role,dayNo(),2);
  if(h.profile.dynamic)eventCycle();
  post('Operaciones de fin de mes');
 }
@@ -3175,6 +3227,9 @@ function checkBalance(a,v,close=false){
 }
 // Un escritor por versión de la partida entre pestañas.
 let lastStored;
+function checkWriter(){
+ ensure(lastStored===undefined||lastStored===localStorage.getItem(key),'Otra pestaña cambió la partida. Recargá antes de operar.');
+}
 function persistSnapshot(){
  const previous=localStorage.getItem(key);
  if(lastStored!==undefined&&previous!==lastStored){
@@ -3402,6 +3457,7 @@ const rateModes=['Fija','Igualar','Diferencial constante','Diferencial porcentua
 const rateRefs=['Corriente','Ahorro','Plazo fijo','Política','Crédito personal','Interbancaria','Exterior'];
 const refRate=k=>k<3?reference('dr',k):[s.base,reference('lr',0),s.base+1.1,3+economy().risk][k-3];
 function quoteRate(p,market=refRate(p.ref)){
+ ensure(!p.mode||Number.isFinite(market),'Referencia sin dato válido.');
  const gap=p.delta;
  const raw=[p.rate,market,market+gap,market*(1+gap/100),market+Math.abs(gap),market-Math.abs(gap),
   p.active?s.dr[2]+gap:s.lr[0]-gap,market+gap+(100-liquidity())*.01,
@@ -3410,11 +3466,12 @@ function quoteRate(p,market=refRate(p.ref)){
  const step=clamp((raw-p.rate)*p.speed/100,-p.limit,p.limit);
  return round2(clamp(p.rate+step,p.min,p.max));
 }
-function rateFields(active=false){return {mode:choice('Seguimiento',rateModes),ref:choice('Referencia',rateRefs,active?4:2),
- rate:amountField('Tasa inicial %',active?15:4,0,100),delta:amountField('Diferencial',0,-100,100),min:amountField('Piso %',0,0,100),max:amountField('Techo %',active?45:25,0,100),
+function rateFields(active=false){return {mode:choice('Regla de ajuste',rateModes),ref:choice('Referencia',rateRefs,active?4:2),
+ rate:amountField('Tasa inicial %',active?15:4,0,100),delta:amountField('Diferencial · puntos porcentuales o % relativo',0,-100,100),min:amountField('Piso %',0,0,100),max:amountField('Techo %',active?45:25,0,100),
  every:integerField('Revisar cada N meses',1,1,120),speed:amountField('Velocidad %',100,0,100),limit:amountField('Movimiento máximo en puntos',100,0,100),
  delay:integerField('Meses hasta primera revisión',1,1,120),manual:choice('Requiere autorización',yesNo)}}
 function initRate(p){
+ if(!p.mode){p.min=Math.min(p.min,p.rate);p.max=Math.max(p.max,p.rate)}
  ensure(p.min<=p.rate&&p.rate<=p.max,'La tasa inicial debe estar entre el piso y el techo.');
  return {...p,prev:p.rate,next:s.t+p.delay};
 }
@@ -3426,7 +3483,7 @@ function updateRate(p){
 }
 const rateTargets=['Depósitos generales','Créditos generales','Tarjetas','Mercado monetario','Interbancario'];
 workflows.follow=()=>form('Política de tasa',{target:choice('Cartera',rateTargets),...rateFields()},p=>{
- const q=initRate({...p,active:p.target>0,id:idNext()});hub().rates=hub().rates.filter(x=>x.target!==q.target);hub().rates.push(q);setTarget(q);
+ const q=initRate({...p,active:p.target>0,id:idNext(),signedDay:dayNo()});(hub().oldRates??=[]).push(...hub().rates.filter(x=>x.target===q.target));hub().rates=hub().rates.filter(x=>x.target!==q.target);hub().rates.push(q);setTarget(q);
 });
 function setTarget(p){
  if(!p.target){s.dr[2]=p.rate;s.gaps.dr[2]=p.rate-refRate(2)}
@@ -3450,10 +3507,10 @@ workflows.approveRate=id=>confirmValley('Autorizar revisión',()=>{
 });
 function ratePage(){
  return panel('Seguimiento de mercado',command('Vincular cartera','follow',0,'primary')+empty('El diferencial se conserva al alcanzar los límites. La variación financiera proyectada usa los saldos vigentes durante un mes, sin crecimiento.')+
- rowsOf('Producto|Antes|Actual|Mercado|Diferencial|Piso|Techo|Revisión|Impacto mensual|Autorización',pricePolicies(),p=>{
+ rowsOf('Producto|Modalidad|Antes|Actual|Mercado|Diferencial|Piso|Techo|Revisión|Impacto mensual|Autorización',pricePolicies(),p=>{
  const balance=p.target===0?s.dep[2]:p.target===1?credit()-creditCardsBalance():p.target===2?creditCardsBalance():p.target===3?bonds():p.target===4?debt():
  s.retail.accounts.find(a=>a.conditions===p)?.balance??s.loans.find(x=>x.pricing===p)?.amount??0;
- return [esc(p.name||rateTargets[p.target]),pct(p.prev),pct(p.rate),pct(refRate(p.ref)),num(p.delta,2),pct(p.min),pct(p.max),date(p.next),
+ return [esc(p.name||rateTargets[p.target]),!p.mode?'Fija':p.manual?'Vinculada con revisión':'Vinculada automática',pct(p.prev),pct(p.rate),p.mode?pct(refRate(p.ref)):'—',p.mode?num(p.delta,2):'—',p.mode?pct(p.min):'—',p.mode?pct(p.max):'—',p.mode?date(p.next):'—',
  L(balance*(quoteRate(p)-p.rate)/1200*(p.active&&p.target!==4?1:-1)),p.proposed===undefined?rateModes[p.mode]:command('Aplicar '+pct(p.proposed),'approveRate',p.id)]}))+
  panel('Incrementa · topes obligatorios',line('Mercado a plazo',pct(refRate(2)))+line('Básica',pct(marketCap(1)))+line('Élite',pct(marketCap(2)))+link('Productos y tasas',4));
 }
@@ -3472,7 +3529,7 @@ function openContract(id,data){
  ensure(p.balance>=p.minimum&&p.balance<=p.top,'Monto fuera del rango.');
  const peg=p.kind===15?1:p.kind===16?2:0;
  const term=p.kind>=26?(fixedDays[p.kind-26]||p.days):0;
- const tariff={...depositDefaults,...hub().settings['deposit'+p.kind]};
+ const tariff=currentDepositFee(p.kind);
  ensure(p.balance>=tariff.open,'Apertura inferior al mínimo del producto.');
  ensure(!tariff.segment||tariff.segment===c.segment+1,'Segmento fuera del producto.');
  spend(tariff.acquisition);c.profit-=tariff.acquisition;
@@ -3542,16 +3599,21 @@ function peopleMonth(){
 }
 // Las modificaciones de tarifa no cambian contratos ya firmados.
 const depositDefaults={open:1,average:0,tier:0,bonus:0,inactive:0,insufficient:0,acquisition:0,operation:0,service:0,technology:0,card:0,budget:0,margin:2,frequency:1,segment:0};
+function currentDepositFee(kind){
+ const version=(hub().depositFees||[]).filter(x=>x.kind===kind&&x.start<=dayNo()).sort((a,b)=>b.start-a.start||b.id-a.id)[0];
+ return {...depositDefaults,...(version||hub().settings['deposit'+kind])};
+}
 workflows.tariff=()=>form('Producto de captación',{kind:choice('Producto',allDeposits)},({kind})=>()=>{
- const p=hub().settings['deposit'+kind]||depositDefaults;
+ const p=currentDepositFee(kind);
  form('Nuevas aperturas · '+allDeposits[kind],{
+ start:integerField('Reemplazar desde día de partida',dayNo(),dayNo(),999999),
  segment:choice('Segmento objetivo',['Todos',...catalogues.segments],p.segment),open:amountField('Mínimo de apertura',p.open),average:amountField('Promedio requerido',p.average),
  tier:amountField('Umbral de saldo escalonado',p.tier),bonus:amountField('Tasa adicional en puntos',p.bonus,0,20),
  inactive:amountField('Inactividad mensual',p.inactive),insufficient:amountField('Saldo insuficiente',p.insufficient),
  acquisition:amountField('Adquisición por alta',p.acquisition),operation:amountField('Operación mensual',p.operation),
  service:amountField('Atención',p.service),technology:amountField('Tecnología',p.technology),card:amountField('Tarjeta',p.card),
  budget:amountField('Presupuesto comercial',p.budget),margin:amountField('Margen objetivo %',p.margin,0,100),frequency:integerField('Capitalizar cada N meses',p.frequency,1,12)
- },q=>{hub().settings['deposit'+kind]={...q,t:s.t}},empty('El plazo fijo liquida al vencimiento. Incrementa respeta su techo incluso con bonificaciones.'));
+ },q=>{(hub().depositFees??=[]).push({...q,t:s.t,kind,id:idNext()})},empty('El plazo fijo liquida al vencimiento. Incrementa respeta su techo incluso con bonificaciones.'));
 });
 function retailClose(a){
  const p=a.conditions,f=a.tariff||depositDefaults,customer=holder(a.client);
@@ -3635,29 +3697,24 @@ function bureauPage(){
  return panel('Central de riesgos',command('Ponderaciones','weights')+link('Registro de clientes',29)+empty('Resumen para crédito personal. Cada solicitud utiliza los pesos de su producto. El puntaje es independiente de la probabilidad de pago.')+
  rowsOf('Titular|Puntaje|Clasificación|PD|LGD|EAD|Pérdida esperada|Acción',hub().people,x=>{const r=rating(x);return [esc(x.name),num(r.score,4),gradeBand(r.score),pct(100*r.pd),pct(100*r.lgd),L(r.ead),L(r.el),command('Explicar','riskView',x.id)]}));
 }
-function registerRule(p){
- const all=hub().policies;
- ensure(p.low<=p.high&&p.min<=p.max&&p.low>=0&&p.high<=100&&p.min>=0,'Intervalo inválido.');
- ensure(!all.some(x=>x.active&&x.kind===p.kind&&(!x.segment||!p.segment||x.segment===p.segment)&&p.min<=x.max&&p.max>=x.min&&p.low<=x.high&&p.high>=x.low),'Los intervalos se superponen con una política activa.');
- all.push({...p,id:idNext(),active:true});
-}
-workflows.delegate=(id=0)=>{
- const base=id?byId(hub().policies,id):{};
- form('Facultades de crédito',{kind:choice('Producto',catalogues.loans,base.kind),segment:choice('Segmento',['Todos',...catalogues.segments],base.segment),
- level:choice('Responsable',catalogues.levels,base.level),action:choice('Decisión',catalogues.actions,base.action),
- min:amountField('Desde HNL',base.min??1000),max:amountField('Hasta HNL',base.max??100000),low:amountField('Puntaje desde',base.low??85,0,100,.001),high:amountField('Hasta',base.high??100,0,100,.001),
- term:integerField('Meses máximos',base.term??60),dti:amountField('Endeudamiento máximo %',base.dti??45,0,100),ltv:amountField('Garantía mínima %',base.ltv??0),
- exposure:amountField('Exposición máxima',base.exposure??1e6),risk:amountField('PD máxima %',base.risk??20,0,100),returnMin:amountField('RAROC mínimo %',base.returnMin??0,-100,1000)},p=>{
- ensure(!isEducation(p.kind),'Educación se rige por el promedio obligatorio.');registerRule(p);
- },empty('Los casos sin cobertura quedan en tu bandeja. Para sustituir una política, desactivala y usá Duplicar.'));
-};
 workflows.policyOff=id=>confirmValley('Desactivar versión',()=>byId(hub().policies,id).active=false);
 const isEducation=k=>k>=13&&k<22;
 function submitLoan(id,p){
  assertCoreLimit(p.amount);
+ const ref=p.sourceRef?.trim().toUpperCase();
+ const signature=ref?JSON.stringify([id,Object.keys(p).filter(k=>k!=='sourceRef').sort().map(k=>[k,p[k]])]):null;
+ if(ref){
+  const existing=hub().queue.find(q=>q.sourceRef===ref);
+  if(existing){
+   ensure(signature===existing.signature,'Referencia de solicitud incompatible.');
+   return existing;
+  }
+ }
  const c=holder(id);
  ensure(p.term>p.grace,'La gracia debe ser menor al plazo.');
  if(isEducation(p.kind)){
+  ensure(!p.outbound,'El programa educativo no admite transferencias de terceros.');
+  ensure(c.age>=16&&c.age<=50&&p.term<=120&&p.term>=1,'Educación requiere 16 a 50 años y hasta 120 meses.');
   ensure(p.amount>=.02&&cents(p.amount)%2===0,'Ingresá un coste divisible en mitades de centavo entero.');
   admissions(p.amount);
   const x=s.pending[0];Object.assign(x,{name:c.name,client:id,grades:[p.a,p.b,p.c],term:Math.min(p.term,120),duration:Math.min(p.term,120)});
@@ -3666,46 +3723,57 @@ function submitLoan(id,p){
  checkPerson(c);
  const risk=rating(c,p.kind,p.amount,p.pledge,p.rate,p.term);
  c.queries++;
- const r=clientCreditRule(c,p,risk);
- const offer={...loanOfferDefaults,...hub().settings['offer'+p.kind]};
+ const r=assess(c,p,risk).match;
+ const offer=currentOffer(p.kind);
  checkTerms(p,c,risk,offer);
- const q={maker:s.ceo,offer,...initRate({...p,active:true}),id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
+ const q={maker:'Originación',registeredBy:s.ceo,offer,...initRate({...p,active:true}),sourceRef:ref,signature,id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
  hub().queue.unshift(q);
- evaluateDeskCredit(q,risk);
+ evaluateDeskCredit(q,risk,0);
  return q;
 }
 function checkDisbursement(q){
+ verifyMandate(q);
  assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
  const destination=q.destination?bankAccount(q.destination):null;
+ if(q.outbound){
+  ensure(destination&&q.currency===0&&!destination.conditions?.currency&&!termOf(destination)&&!destination.blocked,'Para transferir necesitás cuenta a la vista HNL del titular.');
+  ensure(q.outbound!==1||q.amount<=(hub().settings.achLimit??1e6),'Excede el límite ACH simulado.');
+ }
  if(destination){
   ensure(destination.client===c.id,'El titular no coincide.');checkBalance(destination,q.amount);
   ensure(s.cash+hub().cb>=(totalDeposits()+q.amount)*reg.reserve/100,'No alcanza el encaje.');
  }
  ensure(s.cash>=(destination?0:q.amount)+(q.offer?.processing||0),'Fondos insuficientes para el contrato.');
- ensure((q.deskScore??Math.round(500+q.score*3.5))>=500,'Puntaje insuficiente.');
+ ensure(Number.isFinite(q.score)&&q.score>=0&&q.score<=100,'No evaluable · puntaje /100.');
  ensure((destination||s.cash-q.amount>=totalDeposits()*reg.reserve/100)&&capital()>=(credit()+q.amount+stocks()*1.5)*reg.solvency/100,'Liquidez o solvencia insuficiente.');
  return {c,destination};
 }
 function decideLoan(q,yes){
  ensure(q.state==='Pendiente'||q.state==='Autorizada','Ya procesada.');
+ if(q.state==='Pendiente'&&q.rule)ensure(false,'Se requiere el actor autorizado de la política.');
  if(q.state==='Autorizada')ensure(dayNo()<=q.expiry,'Autorización expirada.');
  else if(yes&&q.deferred){sanction(q);return}
  if(!yes){q.state='Rechazada';return}
  const {c,destination}=checkDisbursement(q);
+ q.acceptance??={day:dayNo(),client:q.client};
  post('Previo a desembolso');
- const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.deskScore??Math.round(500+q.score*3.5),!!destination);
+ const x=originate(c.name,q.amount,q.rate,q.term,q.grace,q.pledge,false,q.score,!!destination,true);
  if(destination)transactionLine(destination,q.amount,'Desembolso #'+x.folio);
  q.approver??='Comité de crédito';q.executor='Operaciones';q.accepted=dayNo();
  voucher('Desembolso de crédito','CR-'+x.folio,{loans:q.amount,[destination?'D'+destination.id:'cash']:-q.amount},{actor:q.executor});
+ if(q.outbound){
+  const order=queueTransfer({from:destination.id,to:0,amount:q.amount,kind:q.outbound===1?24:25,delay:0,reference:'CREDITO-'+q.id,receiver:q.receiver});
+  q.order=order.id;creditTrace(q,'Enviado a Operaciones · '+order.reference,'Operaciones');
+ }
  if(q.offer?.processing)spend(q.offer.processing);
- Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
- Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;
+ Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,applicationOrder:['seguro','impuesto','comisión','intereses','principal'],paymentVersion:1,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
+ Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;creditTrace(q,'Liquidada · CR-'+x.folio,'Operaciones');
  const fee=round2(q.amount*q.upfront/100);collect(fee);c.profit+=fee;
 }
-workflows.requestLoan=id=>form('Solicitud · '+esc(holder(id).name),{kind:choice('Destino',catalogues.loans),amount:amountField('Principal o costo educativo HNL',20000,1),term:integerField('Meses',24),
- destination:choice('Desembolso',['Caja',...accountsFor(id).filter(a=>!termOf(a)).map(a=>'Cuenta '+a.id)]),deferred:choice('Momento',['Al aprobar','Autorización separada por 30 días'],1),
+workflows.requestLoan=id=>form('Solicitud · '+holder(id).name,{sourceRef:inputText('Referencia comercial','EXP-'+(hub().serial+1)),kind:choice('Destino',catalogues.loans),amount:amountField('Principal o costo educativo HNL',20000,1),term:integerField('Meses',24),
+ outbound:choice('Transferir tras abono a cuenta propia',['Sin envío','ACH · orden pendiente de segunda firma','BCH-TR · orden pendiente de segunda firma']),receiver:choice('Banco receptor simulado',bankList),destination:choice('Desembolso',['Caja',...accountsFor(id).filter(a=>!termOf(a)).map(a=>'Cuenta '+a.id)]),deferred:choice('Momento',['Al aprobar','Autorización separada por 30 días'],1),
  method:choice('Método',methods),grace:integerField('Gracia',0,0,359),fullGrace:choice('Capitalizar intereses en gracia',yesNo),
  currency:choice('Moneda',hub().money.map(x=>x.code)),pledge:amountField('Avalúo de garantía'),upfront:amountField('Desembolso %',0,0,100),
  executionMonth:integerField('Ejecución tras meses de mora',6,1,36),recoveryPct:amountField('Valor recuperable %',70,0,100),senior:amountField('Gravámenes anteriores'),legalCost:amountField('Coste de realización'),
@@ -3713,19 +3781,19 @@ workflows.requestLoan=id=>form('Solicitud · '+esc(holder(id).name),{kind:choice
  ...rateFields(true),a:amountField('Educación · nota 1',70,0,100,.0001),b:amountField('Nota 2',70,0,100,.0001),c:amountField('Nota 3',70,0,100,.0001)},p=>{
  if(p.destination)p.destination=accountsFor(id).filter(a=>!termOf(a))[p.destination-1].id;
  const q=submitLoan(id,p);
- return ()=>modal('Resolución',line('Estado',esc(q.state||(q.approved?q.waiting?'Aprobada · '+q.waiting:'Desembolsada':'Rechazada')))+line('Titular',esc(holder(id).name)));
+ return ()=>modal('Resolución',line('Estado',esc(q.state||(q.approved?q.waiting?'Aprobada · '+q.waiting:'Desembolsada':'Rechazada')))+line('Titular',esc(holder(id).name))+line('Decisión',esc(q.reason||'Programa educativo')));
 },empty('Educación usa las tres notas, 4 % fijo, capital constante, plazo de hasta 120 meses y fideicomiso 50 %. Las demás condiciones corresponden a la cartera comercial.'));
 workflows.resolveLoan=id=>{
  const q=byId(hub().queue,id);
- form('Revisión de expediente',{yes:choice('Resolución',['Aprobar','Rechazar']),document:choice('Documentación y garantías verificadas',yesNo)},p=>{
- ensure(p.yes||p.document,'Verificá el expediente para desembolsar.');decideLoan(q,!p.yes);
+ form('Revisión de expediente',{yes:choice('Resolución',['Aprobar','Rechazar']),actor:choice('Autoriza · rol simulado',officials,Math.max(0,(q.level||11)-1)),document:choice('Documentación y garantías verificadas',yesNo),reason:inputText('Justificación de excepción','Sin excepción')},p=>{
+ humanDecision(q,!p.yes,p.actor+1,p.document,p.reason==='Sin excepción'?'':p.reason);
  },(q.proposal?line('Propuesta pendiente',q.proposal.amount?L(q.proposal.amount):q.proposal.term?q.proposal.term+' meses':pct(q.proposal.rate))+empty('La resolución se aplica a la solicitud original. Para cambiar las condiciones, ingresá una nueva solicitud.'):'')+line('Acción recomendada',catalogues.actions[q.action])+line('Puntaje',num(q.score,4))+line('Cuota de referencia',L(payment(q.amount,q.rate,q.term-q.grace)))+empty(esc(q.reason||'')));
 };
 function delegationPage(){
  return panel('Mesa de crédito',command('Ejecutar Crédito y Riesgos','coreRun',0,'primary')+link('Ver responsables y bitácora',42))+panel('Facultades y excepciones',command('Nueva regla','delegate',0,'primary')+command('Tarifario','loanOffer')+btn('Exportar políticas','downloadPolicies()')+btn('Importar políticas','importPolicies()')+
  empty('Los intervalos fuera de los límites configurados se envían al jugador. Las políticas desactivadas conservan su versión.')+
- rowsOf('Versión|Producto|HNL|Puntaje|Nivel|Resolución|Gestión',hub().policies,x=>[x.id,catalogues.loans[x.kind],L(x.min)+' – '+L(x.max),x.low+' – '+x.high,catalogues.levels[x.level],catalogues.actions[x.action],command('Duplicar','delegate',x.id)+(x.active?command('Desactivar','policyOff',x.id):'Inactiva')]))+
- panel('Solicitudes por titular',link('Solicitar desde clientes',29)+rowsOf('Titular|Producto|Importe|Tasa|Puntaje|Autoridad|Acción|Estado',hub().queue,q=>[esc(holder(q.client).name),catalogues.loans[q.kind],L(q.amount),pct(q.rate),num(q.score,3),catalogues.levels[q.level],catalogues.actions[q.action],q.state==='Pendiente'?command('Resolver','resolveLoan',q.id):q.state==='Autorizada'?command('Desembolsar','disburse',q.id):esc(q.state)]));
+ mandateTable())+
+ panel('Solicitudes por titular',link('Solicitar desde clientes',29)+rowsOf('Titular|Producto|Importe|Tasa|Puntaje|Autoridad|Acción|Estado',hub().queue,q=>[esc(holder(q.client).name),catalogues.loans[q.kind],L(q.amount),pct(q.rate),num(q.score,3),catalogues.levels[q.level],catalogues.actions[q.action],caseButtons(q)]));
 }
 function downloadPolicies(){fileOut(new Blob([JSON.stringify(hub().policies.filter(p=>p.active))]),'Politicas.json')}
 function importPolicies(){
@@ -3736,7 +3804,7 @@ function importPolicies(){
    ensure(Array.isArray(list)&&list.length<=500,'Archivo de reglas inválido.');
    for(const p of list){
     ensure(['kind','segment','level','action','min','max','low','high','term','dti','ltv','exposure','risk','returnMin'].every(k=>Number.isFinite(p[k]))&&catalogues.levels[p.level]&&catalogues.actions[p.action]&&catalogues.loans[p.kind]&&!isEducation(p.kind),'Regla incompatible.');
-    registerRule(p);
+    publishMandate({...policyBase(),...p},0,true);
    }
   });render();
  }catch(e){notify(e.message)}
@@ -3805,7 +3873,7 @@ workflows.sellGood=id=>{
  });
 };
 function collectionPage(){
- return panel('Cartera individual',line('Primas de préstamo pendientes',L(hub().loanPremium||0))+(hub().loanPremium?command('Remitir primas','remitLoan'):'')+command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+(x.client&&!x.arrears&&x.serviced!==s.t?command('Pagar cuota','loanPayment',x.folio):'')+command('Gestionar','collectLoan',x.folio)]))+
+ return panel('Cartera individual',empty('Deterioro simplificado para la simulación. No corresponde a una implementación completa de IFRS 9.')+line('Primas de préstamo pendientes',L(hub().loanPremium||0))+(hub().loanPremium?command('Remitir primas','remitLoan'):'')+command('Tramos de mora','bands')+rowsOf('Expediente|Método|Vencida|Etapa|PE favorable|PE base|PE adversa|Acciones',s.loans.filter(x=>x.managed),x=>[esc(x.name),methods[x.method||0],lateBand(x),impairment(x).stage,...[.6,1,2].map(k=>L(impairment(x,k).el)),command('Plan','contract',x.folio)+(x.client&&!x.arrears&&x.serviced!==s.t?command('Pagar cuota','loanPayment',x.folio):'')+command('Gestionar','collectLoan',x.folio)]))+
  panel('Acciones de cobro',rowsOf('Crédito|Acción|Vence|Coste|Probabilidad|Estado',hub().cases,x=>[x.folio,catalogues.collections[x.op],when(x.due),L(x.charge),pct(x.chance*100),x.state]))+
  panel('Bienes recibidos',rowsOf('Origen|Bien|Valor neto|Costes|Acción',hub().goods,x=>[x.folio,catalogues.goods[x.type],L(x.value),L(x.cost),command('Subastar','sellGood',x.id)])+link('Recuperar castigos',22));
 }
@@ -3813,9 +3881,9 @@ function collectionPage(){
 // Las ofertas se versionan. Cada solicitud conserva su tarifario.
 const loanOfferDefaults={minimum:1,maximum:1e8,first:1,last:360,scoreMin:0,incomeMin:0,tenureMin:0,dtiMax:100,ltvMax:0,marginMin:-1000,pdMax:100,penalty:0,legal:0,appraisal:0,down:0,processing:0,groupLimit:1e10};
 workflows.loanOffer=()=>form('Tarifario de crédito',{kind:choice('Producto',catalogues.loans)},({kind})=>()=>{
- const e=hub().settings['offer'+kind]||loanOfferDefaults;
+ const e=currentOffer(kind);
  form('Condiciones de '+catalogues.loans[kind],{
- minimum:amountField('Importe mínimo',e.minimum,1),maximum:amountField('Importe máximo',e.maximum,1),first:integerField('Meses mínimos',e.first),last:integerField('Meses máximos',e.last),
+ start:integerField('Reemplazar desde día de partida',dayNo(),dayNo(),999999),minimum:amountField('Importe mínimo',e.minimum,1),maximum:amountField('Importe máximo',e.maximum,1),first:integerField('Meses mínimos',e.first),last:integerField('Meses máximos',e.last),
  scoreMin:amountField('Puntaje mínimo %',e.scoreMin,0,100,.001),incomeMin:amountField('Ingreso requerido',e.incomeMin),tenureMin:integerField('Antigüedad mínima en años',e.tenureMin,0,100),
  dtiMax:amountField('Máximo de cuotas / ingresos %',e.dtiMax,0,100),ltvMax:amountField('Principal / garantía % · 0 sin garantía obligatoria',e.ltvMax),
  marginMin:amountField('RAROC mínimo %',e.marginMin,-1000,1000),pdMax:amountField('PD máxima %',e.pdMax,0,100),penalty:amountField('Interés moratorio anual %',e.penalty,0,100),
@@ -3823,7 +3891,7 @@ workflows.loanOffer=()=>form('Tarifario de crédito',{kind:choice('Producto',cat
  groupLimit:amountField('Exposición máxima al grupo',e.groupLimit)},p=>{
  ensure(!isEducation(kind),'Educación se evalúa exclusivamente por promedio.');
  ensure(p.minimum<=p.maximum&&p.first<=p.last,'Los límites están invertidos.');
- hub().settings['offer'+kind]={...p,t:s.t};
+ (hub().offers??=[]).push({...p,kind,t:s.t,id:idNext()});
  },empty('Se aplicará solo a solicitudes posteriores. Los gastos legales y de avalúo son pagos externos del titular.'));
 });
 function checkTerms(p,c,r,terms){
@@ -3843,7 +3911,7 @@ function sanction(q){
 }
 workflows.disburse=id=>{
  const q=byId(hub().queue,id);
- confirmValley('Desembolsar autorización',()=>decideLoan(q,true),L(q.amount)+' · '+(q.destination?'Abono a cuenta '+q.destination:'Salida por caja')+' · vigencia hasta '+when(q.expiry));
+ confirmValley('Aceptar contrato y desembolsar',()=>{q.acceptance={day:dayNo(),client:q.client};decideLoan(q,true)},'Al confirmar se registra la aceptación simulada del titular y la comprobación documental. '+L(q.amount)+' · '+(q.destination?'Abono a cuenta '+q.destination:'Salida por caja')+' · vigencia hasta '+when(q.expiry));
 };
 function checkDelinquency(){
  for(const q of hub().queue)if(q.state==='Autorizada'&&dayNo()>q.expiry)q.state='Expirada';
@@ -3957,14 +4025,15 @@ function treasuryPage(){
 }
 function spotTrade(p){
  const m=hub().money[p.currency];ensure(p.currency&&p.qty>0,'Elegí divisa y monto.');
- const base=round2(p.qty*(p.currency===1?s.fx:m.spot)),earn=round2(base*p.spread/100);
+ const ticket=fxTicket(p.qty,p.currency===1?s.fx:m.spot,m.code),before=fxPosition(p.currency);
+ const base=ticket.value,earn=round2(base*p.spread/100);
  assertCoreLimit(p.sell?round2(base+earn):base);
  if(p.currency===1){
-  tradeFX(!p.sell,p.qty);collect(earn);return;
+  tradeFX(!p.sell,p.qty,earn);return;
  }
  if(!p.sell){pay(base-earn);m.qty=round2(m.qty+p.qty)}
  else{ensure(m.qty-p.qty>=m.floor-.000001,'Revisá saldo y reserva en esa divisa.');m.qty=round2(m.qty-p.qty);s.cash+=base+earn}
- s.extra+=earn;
+ s.extra+=earn;recordFX(ticket,p.sell,earn,before);
 }
 workflows.spot=()=>form('Operación de contado',{currency:choice('Divisa',currencyList(),1),sell:choice('Dirección',['Compra','Venta']),qty:amountField('Unidades',100,.01),spread:amountField('Margen %',.5,0,20)},spotTrade);
 workflows.currency=()=>form('Nueva divisa',{code:inputText('Código en mayúsculas'),spot:amountField('HNL por unidad',1,.0001,1e6,.0001),floor:amountField('Reserva mínima')},x=>{
@@ -3972,7 +4041,7 @@ workflows.currency=()=>form('Nueva divisa',{code:inputText('Código en mayúscul
 });
 function internationalPage(){
  return panel('Posición internacional',command('Comprar o vender','spot',0,'primary')+command('Nueva divisa','currency')+command('Comercio y coberturas','paper')+
- table(['Divisa','HNL por unidad','Efectivo','Depósitos','Cartera','Títulos netos','Neta','Posición HNL','Impacto si +10 %'],fxRows())+link('Transferencias internacionales',35));
+ table(['Divisa','HNL por unidad','Efectivo','Depósitos','Cartera','Títulos netos','Neta','Posición HNL','Impacto si +10 %'],fxRows())+link('Transferencias internacionales',35))+fxLedger();
 }
 
 // operations
@@ -3996,6 +4065,7 @@ function paymentWindow(kind,to,delay){
 }
 function queueTransfer(p){
  assertCoreLimit(p.amount);
+ checkWriter();
  const h=hub(),a=bankAccount(p.from),b=p.to?bankAccount(p.to):null;
  const reference=p.reference.trim().toUpperCase();
  ensure(reference&&!s.desk.operations.some(x=>x.reference?.toUpperCase()===reference)&&!h.orders.some(x=>x.reference.toUpperCase()===reference),'Referencia duplicada.');
@@ -4003,21 +4073,23 @@ function queueTransfer(p){
  ensure(!b||(!b.blocked&&!termOf(b)),'Destino restringido.');
  ensure(p.to||p.kind!==7,'Elegí una cuenta de destino interna.');
  ensure(p.to||p.kind!==24||p.amount<=(h.settings.achLimit??1e6),'Excede el límite ACH simulado.');
- const o={...p,fxQuote:s.fx,reference,...paymentWindow(p.kind,p.to,p.delay),currency:'HNL',bank:p.to?s.name:bankList[p.receiver??0],
+ const o={...p,quote:orderQuote(p.amount,!p.requote),fxQuote:s.fx,reference,...paymentWindow(p.kind,p.to,p.delay),currency:'HNL',bank:p.to?s.name:bankList[p.receiver??0],
   maker:s.ceo,id:idNext(),day:dayNo(),state:'Pendiente',held:0,steps:['Creada','Validada','Reserva','Pendiente']};
  a.reserved=round2((a.reserved||0)+p.amount);h.orders.unshift(o);return o;
 }
 function changeOrder(o,status){o.state=status;o.steps.push(status)}
 function authorize(o,actor='Control de pagos'){
+ quoteOrder(o);
  ensure(o.state==='Pendiente'&&actor!==o.maker,'Orden procesada o sin segunda firma.');
  const a=bankAccount(o.from);ensure(!a.blocked&&a.reserved>=o.amount,'Cuenta bloqueada o reserva incompleta.');
  post('Antes de autorizar');
  a.reserved=round2(a.reserved-o.amount);transactionLine(a,-o.amount,'Orden #'+o.id);
+ if(o.quote)o.quote.until=null;
  o.approver=actor;o.held=o.amount;changeOrder(o,'Autorizada');changeOrder(o,'En procesamiento');
  voucher('Orden a tránsito',o.reference,{['D'+a.id]:o.amount,settling:-o.amount},{actor});
 }
 function finishOrder(o,receipt='',reject=false){
- if(!reject)assertCoreLimit(o.amount,o.fxQuote??s.fx);
+ if(!reject)quoteOrder(o);
  ensure(o.state==='En procesamiento'&&o.held===o.amount,'Orden no liquidable.');
  const a=bankAccount(o.from),b=o.to&&s.retail.accounts.find(a=>a.id===o.to);
  if(!o.to){
@@ -4066,28 +4138,34 @@ workflows.networkAck=id=>{
 };
 function orderControls(o){
  const cmd=(t,c)=>command(t,c,o.id);
- return (o.state==='Pendiente'?cmd('Autorizar','authorize'):'')+
+ return (o.state==='Pendiente'?(o.quote?.until!=null&&o.quote.until<dayNo()?cmd('Recotizar','requote'):cmd('Autorizar','authorize')):'')+
  (['Liquidada','Pendiente','En procesamiento'].includes(o.state)?cmd(!o.to&&o.state==='Liquidada'?'Solicitar devolución':'Revertir','reverse'):'')+
  (!o.to&&['En procesamiento','Devolución solicitada'].includes(o.state)?cmd('Respuesta de red','networkAck'):'');
 }
 workflows.payroll=()=>form('Planilla individual',{a:choice('Origen',acctNames()),batch:inputText('Referencia del lote'),items:inputText('Pares cuenta=importe separados por coma. Ej. 2=350,3=250')},payrollBatch);
 function payrollBatch(p){
  const from=s.retail.accounts[p.a].id;
- let total=0;const pending=[];
+ let total=0;const pending=[],seen=new Set();
  for(const item of p.items.split(',')){
   const match=item.trim().match(/^(\d+)=(\d+(?:\.\d{1,2})?)$/);
   ensure(match,'Usá cuenta=importe por destinatario.');
   const to=Number(match[1]);ensure(to>0,'El lote exige un destino interno.');const reference=p.batch.toUpperCase()+'-'+to,amount=Number(match[2]);
+  ensure(!seen.has(to),'Destino repetido en la instrucción.');seen.add(to);
   total=round2(total+amount);assertCoreLimit(total);
   const prev=hub().orders.find(x=>x.reference===reference);
   if(prev){ensure(prev.amount===amount&&prev.from===from&&prev.to===to,'Referencia incompatible.');continue}
   pending.push({from,to,reference,amount,kind:12,delay:0});
  }
+ const key=p.batch.trim().toUpperCase(),instruction=JSON.stringify([from,p.items]);
+ const batches=hub().batches??=[];
+ const batch=batches.find(b=>b.key===key);
+ ensure(!batch||batch.instruction===instruction,'El identificador de lote ya tiene otros datos.');
+ if(!batch)batches.push({key,instruction,total,day:dayNo(),spot:s.fx});
  for(const order of pending)queueTransfer(order);
 }
 workflows.payOrder=()=>{
  ensure(s.retail.accounts.length,'Primero abrí una cuenta.');
- form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),receiver:choice('Banco receptor externo',bankList),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),auto:choice('Autorizar ahora',yesNo,1)},p=>{
+ form('Orden de liquidación',{kind:choice('Canal',catalogues.orders,24),receiver:choice('Banco receptor externo',bankList),a:choice('Cuenta de origen',acctNames()),b:choice('Destino',['Otra entidad',...acctNames(),'Todas las demás cuentas']),amount:amountField('HNL por receptor',100,.01),delay:integerField('Programar en días',1,0,3650),reference:inputText('Referencia única','OP-'+(hub().serial+1)),requote:choice('Cambio HNL por USD',['Fijado al registrar','Válido hoy hasta autorizar']),auto:choice('Autorizar ahora',yesNo,1)},p=>{
  const a=s.retail.accounts[p.a],receivers=p.b===s.retail.accounts.length+1?s.retail.accounts.filter(x=>x!==a):[s.retail.accounts[p.b-1]];
  ensure(receivers.length,'Agregá otros destinatarios.');
  assertCoreLimit(round2(p.amount*receivers.length));
@@ -4111,7 +4189,7 @@ workflows.payOrder=()=>{
   if(p.amount>(hub().settings.achLimit??1e6))return {error:'Excede el límite ACH simulado. '+facts,max};
  }
  if(p.amount>max)return {error:(total>coreMaxHNL()?'El lote supera el máximo de US$200 millones. ':'El saldo disponible no cubre la orden. ')+facts,max};
- return {text:facts+' · Disponible tras reservar: '+L(available-total),max};
+ return {text:facts+' · Disponible tras reservar: '+L(available-total)+' · Máximo por destino '+L(max)+' · '+(!p.b&&p.kind===24&&max===(hub().settings.achLimit??1e6)?'límite ACH':cents(available)<=coreMaxCents()?'saldo disponible':'techo general'),max};
  });
 };
 workflows.authorize=id=>confirmValley('Autorizar pago',()=>authorize(byId(hub().orders,id)));
@@ -4119,7 +4197,7 @@ workflows.reverse=id=>confirmValley('Cancelar o revertir',()=>reverseOrder(byId(
 function ordersPage(){
  const h=hub();
  return panel('Caja y compensación',line('Bóveda / cajeros',L(h.vault)+' / '+L(h.atm))+line(h.open?'Ventanilla abierta':'Ventanilla cerrada',L(h.till))+
- (h.pendingCount?command('Autorizar arqueo','verifyTeller'):'')+command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+command('Planilla individual','payroll')+empty('Red simulada en HNL. ACH por ventanas de 10, 14 y 17 h. BCH-TR bruto de 8 a 16 h. Las órdenes externas esperan confirmación. Para abono interno elegí una cuenta local.')+link('Cuentas',30)+
+ (h.pendingCount?command('Autorizar arqueo','verifyTeller'):'')+command('Mover efectivo','cashbox')+command('Nueva orden','payOrder',0,'primary')+command('Planilla individual','payroll')+empty('Supuesto de simulación en HNL · UTC−6. ACH por ventanas de 10, 14 y 17 h. BCH-TR bruto de 8 a 16 h. Las órdenes externas esperan confirmación. Para abono interno elegí una cuenta local.')+link('Cuentas',30)+
  rowsOf('Referencia|Canal|Origen|Destino|Fecha|Importe|Recorrido|Acción',h.orders,o=>[esc(o.reference),catalogues.orders[o.kind],o.from,o.to||esc(o.bank||'Externo'),when(o.due)+' · '+(o.window||0)+' h',L(o.amount),esc([...o.steps,o.receipt,o.refund?.receipt].filter(Boolean).join(' → ')),orderControls(o)]))+settlementCycles();
 }
 workflows.merchant=()=>{
@@ -4202,10 +4280,10 @@ function merchantPage(){
 }
 workflows.assignCredit=()=>{
  ensure(hub().people.length,'Registrá primero un titular.');
- form('Crédito por titular',{person:choice('Titular',customerNames()),plan:choice('Categoría',s.plastic.plans.map(p=>p.name)),limit:amountField('Límite HNL',20000,100),automatic:choice('Consumos y pagos simulados',yesNo)},p=>{
+ form('Crédito por titular',{person:choice('Titular',customerNames()),plan:choice('Categoría',s.plastic.plans.map(p=>p.name)),score:integerField('Puntaje simulado de tarjeta · escala 300 a 850',750,300,850),limit:amountField('Límite HNL',20000,100),automatic:choice('Consumos y pagos simulados',yesNo)},p=>{
  const c=hub().people[p.person],bank=s.plastic,plan=bank.plans[p.plan];
  ensure(plan.mode!==2,'Emisión pausada.');
- const lead={name:c.name,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:Math.round(300+5.5*rating(c).score),manual:!p.automatic};
+ const lead={name:c.name,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:p.score,manual:!p.automatic};
  bank.queue.push(lead);issueCard(lead,p.limit);spend(plan.issueCost||0);
  });
 };
@@ -4291,7 +4369,7 @@ function enterpriseGrowth(){
  return h.profile.dynamic?clamp((m.saving-90)*.0002+(m.g-3)*.0005+totalOf(h.events,e=>!e.resolved&&dayNo()-e.day<30*e.duration?e.confidence*.001:0),-.04,.04):0;
 }
 function enterpriseMonth(){enterpriseCosts();if(hub().profile.dynamic)s.base=round2(clamp(.8*s.base+.2*economy().target,2,12))}
-function autopilot(){for(const r of hub().rules)runRule(r)}
+function autopilot(){if(hub().paused)return;for(const r of hub().rules)runRule(r)}
 function candidate(role,n=0){
  const k=(s.t*5+role*17+n*7+31)%997;
  const experience=2+k%20,skill=55+k%43;
@@ -4381,7 +4459,7 @@ function enterpriseCosts(){
   x.history.unshift({t:s.t,output,salary:x.salary});x.history.length=Math.min(24,x.history.length);
   cost(x.salary);
   if(x.morale<35&&randomValley()<.15){h.staff.splice(h.staff.indexOf(x),1);record('Renuncia de '+x.name,0,'Personal')}
-  else if(x.auto&&s.t%x.frequency===0)propose(executiveAction(x),x.budget,x.name,x.auto===2);
+  else if(!h.paused&&x.auto&&s.t%x.frequency===0)propose(executiveAction(x),x.budget,x.name,x.auto===2);
  }
  let capacity=s.clients;
  for(const x of h.sites){
@@ -4489,25 +4567,26 @@ function governancePage(){
  rowsOf('Póliza|Ramo|Asegurado|Disponible|Indemnizado|Meses|Gestión',h.covers,x=>[x.id,catalogues.policy[x.kind],esc(x.name),L(x.cover-x.paid),L(x.paid),x.left,command('Reclamar','indemnity',x.id)])+
  rowsOf('Mandato|Titular|Patrimonio externo|Comisiones|Meses',h.trusts,x=>[catalogues.trust[x.type],esc(x.owner),L(x.balance),L(x.fees),x.left])+trustView());
 }
-const autoOptions=[...catalogues.auto,'Sin acción'];
-const measures=['Caja / depósitos %','Mora %','Solvencia %','Resultado mensual','Confianza','Variación de tasa','Empleados','Oficinas con pérdidas','Campañas deficitarias'];
+const autoOptions=[...catalogues.auto,'Sin acción','CFO · pagar vencido','Propuesta a Dirección'];
+const measures=['Caja / depósitos %','Mora %','Solvencia %','Resultado mensual','Confianza','Variación de tasa','Empleados','Oficinas con pérdidas','Campañas deficitarias','Caja libre HNL','Caja libre tras pagar HNL'];
 const comparators=['Mayor','Menor','Igual','Mayor o igual','Menor o igual','Entre'];
-function metricsNow(){
+function metricsNow(budget=0){
+ const free=round2(s.cash-totalDeposits()*simReg().reserve/100);
  const h=hub();
- return [s.cash/Math.max(1,totalDeposits())*100,totalOf(s.loans,x=>x.arrears?x.amount:0)/Math.max(1,credit())*100,ratio(),s.reports[0]?.net||0,s.trust,s.base-(h.macro.at(-2)?.policy??s.base),h.staff.length,h.sites.filter(x=>x.losses>=12).length,h.ads.filter(x=>x.months&&x.spent>x.revenue).length];
+ return [s.cash/Math.max(1,totalDeposits())*100,totalOf(s.loans,x=>x.arrears?x.amount:0)/Math.max(1,credit())*100,ratio(),s.reports[0]?.net||0,s.trust,s.base-(h.macro.at(-2)?.policy??s.base),h.staff.length,h.sites.filter(x=>x.losses>=12).length,h.ads.filter(x=>x.months&&x.spent>x.revenue).length,free,round2(free-Math.min(budget,h.unsettled||0))];
 }
 function compareOp(v,op,a,b){return [v>a,v<a,v===a,v>=a,v<=a,v>=a&&v<=b][op]}
 function executiveAction(x){return [6,5,11,7,3,8,8,6,3,0,2,4,5,1,0,3,3][x.role]??14}
 function perform(op,v){
+ assertCoreLimit(v);
  const h=hub();
  switch(op){
  case 0:ensure(s.dr[1]<25,'Tasa al tope.');s.dr[1]=Math.min(25,s.dr[1]+.1);break;
- case 1:case 2:{
-  const x=s.pending.find(a=>a.type!==5&&a.amount<=v&&a.score>=750&&capacity(a).left>=0);
-  ensure(x,'Sin solicitudes aptas.');approve(x,'Motor delegado');break;
- }
+ case 1:case 2:runCoreRole(0,dayNo(),2);break;
  case 3:{const x=s.loans.find(a=>a.managed&&a.arrears);ensure(x,'Sin mora individual.');pursue(x,{kind:0});break}
- case 4:ensure(v>0&&debt()+v<=capital()*3,'Fondeo fuera de límite.');s.debts.push({name:'Línea delegada',amount:v,rate:s.base+2.5,term:3});s.cash+=v;break;
+ case 4:throw Error('Solicitá una línea garantizada desde Tesorería.');
+ case 15:{const debt=h.unsettled;runCoreRole(1,dayNo(),3,s.desk.hour,v);ensure(h.unsettled<debt,'Sin deuda pagable o presupuesto');break}
+ case 16:throw Error('Revisá el caso en Dirección.');
  case 5:ensure(v>0&&s.cash-v>=totalDeposits()*.25,'Sin excedente.');pay(v);s.bonds.push({name:'Tesoro',amount:v,rate:s.base+1.5,term:6});break;
  case 6:ensure(v>=candidate(17).salary*.3,'Presupuesto de contratación insuficiente.');hirePerson(17);break;
  case 7:ensure(v>0,'Presupuesto vacío.');launchAd({type:2,budget:v,months:1,segment:h.profile.segment,city:h.profile.city});break;
@@ -4523,28 +4602,32 @@ function propose(op,v,who,execute){
  if(op===14)return;
  const h=hub(),x={id:idNext(),day:dayNo(),op,v,who,impact:0,state:'Propuesta'};
  h.decisions.unshift(x);archiveOverflow(h.decisions,300,'mandatos');
- if(execute){
+ if(execute&&op!==16){
  const before=capital();
- try{perform(op,v);x.state='Ejecutada';x.impact=capital()-before;post('Delegación · '+autoOptions[op])}
- catch(e){x.state=e.message}
+ try{inPreview(()=>{perform(op,v);post('Prueba');ensure(reconciled()&&s.cash>=0&&capital()>0,'Sin fondos o conciliación')})}
+ catch(e){x.state='Bloqueada · '+e.message;return}
+ perform(op,v);x.state='Ejecutada';x.impact=capital()-before;post('Delegación · '+autoOptions[op])
  }
 }
-function runRule(r){
- if(!r.enabled||dayNo()-r.last<r.wait)return;
- const m=metricsNow(),a=compareOp(m[r.a],r.op,r.v,r.top),b=compareOp(m[r.b],r.op2,r.v2,r.top2);
+function ruleAction(r){
+ const m=metricsNow(r.budget),a=compareOp(m[r.a],r.op,r.v,r.top),b=compareOp(m[r.b],r.op2,r.v2,r.top2);
  const test=r.logic===0?a:r.logic===1?a&&b:a||b;
- const action=test?r.then:r.other;
+ return test?r.then:r.other;
+}
+function runRule(r){
+ if(hub().paused||!r.enabled||dayNo()-r.last<r.wait)return;
+ const m=metricsNow(r.budget),action=ruleAction(r);
  if(action===14)return;
  propose(action,r.budget,'Regla '+r.id+' · '+measures[r.a]+' '+num(m[r.a],2),!r.approval);r.last=dayNo();
 }
 workflows.rule=()=>form('Automatización condicional',{a:choice('Si',measures),op:choice('Comparación',comparators),v:amountField('Valor',30,-1e10),top:amountField('Extremo superior',100,-1e10),
  logic:choice('Conexión',['Solo primera','Y','O']),b:choice('Segunda variable',measures),op2:choice('Comparación 2',comparators),v2:amountField('Valor 2',0,-1e10),top2:amountField('Extremo 2',100,-1e10),
  then:choice('Entonces',autoOptions,5),other:choice('En otro caso',autoOptions,14),budget:amountField('Límite HNL',50000),priority:integerField('Prioridad · 1 primero',1),wait:integerField('Espera en días',30,1,3650),approval:choice('Requiere aprobación',yesNo)},
- p=>{ensure((p.op!==5||p.v<=p.top)&&(p.op2!==5||p.v2<=p.top2),'Intervalo invertido.');hub().rules.push({...p,id:idNext(),last:-10000,enabled:true});hub().rules.sort((a,b)=>a.priority-b.priority)});
+ p=>{ensure((p.op!==5||p.v<=p.top)&&(!p.logic||p.op2!==5||p.v2<=p.top2),'Intervalo invertido.');hub().rules.push({...p,id:idNext(),last:-10000,enabled:true});hub().rules.sort((a,b)=>a.priority-b.priority)});
 workflows.toggleRule=id=>confirmValley('Cambiar estado',()=>{const r=byId(hub().rules,id);r.enabled=!r.enabled});
 workflows.acceptDecision=id=>confirmValley('Ejecutar propuesta',()=>{const x=byId(hub().decisions,id);ensure(x.state==='Propuesta','Decisión aplicada.');const before=capital();perform(x.op,x.v);x.impact=capital()-before;x.state='Autorizada'});
 function decisionTable(){
- return rowsOf('Fecha|Origen|Mandato|Máximo|Impacto|Resultado',hub().decisions,x=>[when(x.day),esc(x.who),autoOptions[x.op],L(x.v),L(x.impact),x.state==='Propuesta'?command('Autorizar','acceptDecision',x.id):esc(x.state)]);
+ return rowsOf('Fecha|Origen|Mandato|Máximo|Impacto|Resultado',hub().decisions,x=>[when(x.day),esc(x.who),autoOptions[x.op],L(x.v),L(x.impact),x.state==='Propuesta'&&x.op!==16?command('Autorizar','acceptDecision',x.id):esc(x.state)]);
 }
 function autoPage(){
  return corePeoplePanel()+panel('Centro de decisiones',command('Crear regla','rule',0,'primary')+empty('Se evalúa en cada cierre antes de distribuir utilidades. La prioridad menor se procesa primero. El límite aplica a cada ejecución.')+
@@ -4938,7 +5021,8 @@ function merchantLedger(){
  rowsOf('Tarjeta|Titular|Prima|Gestión',s.plastic.accounts.filter(a=>a.premiumDue),a=>[a.id,esc(a.name),L(a.premiumDue),command('Liquidar prima','premium',a.id)]));
 }
 
-function emergencyDraw(v,term){
+function emergencyDraw(v,term,authority){
+ ensure(authority==='Dirección','Falta autorización de Dirección.');
  assertCoreLimit(v);
  const free=freeSecurity(term);
  const collateral=Math.ceil(v*100/.75)/100;
@@ -4946,7 +5030,7 @@ function emergencyDraw(v,term){
  ensure(collateral<=free,'Garantía insuficiente tras el recorte del 25 %.');
  post('Previo a contingencia');
  const id=idNext();
- s.debts.push({id,name:'Línea garantizada del banco central',amount:v,term,rate:s.base+9,collateral,emergency:true});
+ s.debts.push({id,name:'Línea garantizada del banco central',amount:v,term,rate:s.base+9,collateral,emergency:true,authority});
  s.cash+=v;voucher('Desembolso garantizado','BC-'+id,{cash:v,debt:-v});
 }
 function clearUnsettled(v){
@@ -4955,13 +5039,13 @@ function clearUnsettled(v){
  post('Antes de pagar obligaciones');pay(v);h.unsettled=round2(h.unsettled-v);
  voucher('Pago de obligaciones vencidas','OB-'+idNext(),{cash:-v,unsettled:v});
 }
-workflows.emergency=()=>form('Línea garantizada',{v:amountField('Monto en HNL',10000,.01),term:integerField('Meses',3,1,12)},p=>emergencyDraw(p.v,p.term),
+workflows.emergency=()=>form('Línea garantizada',{v:amountField('Monto en HNL',10000,.01),term:integerField('Meses',3,1,12),approved:choice('Autorización de Dirección',yesNo)},p=>emergencyDraw(p.v,p.term,p.approved?'Dirección':'Sin autorización'),
  empty('Cupo global del 25 % del capital. Tasa de referencia más 9 puntos. Se admite el saldo en banco central y bonos con plazo suficiente al 75 % del nominal.'));
 workflows.arrearsPayment=()=>form('Liquidar obligaciones',{v:amountField('Pago HNL',hub().unsettled,.01)},p=>clearUnsettled(p.v));
 function contingencyPanel(){
  const h=hub(),enc=totalOf(s.debts,x=>x.collateral||0);
  return panel('Plan de contingencia',line('Obligaciones sin liquidar',L(h.unsettled||0))+line('Garantía comprometida',L(enc))+
- command('Solicitar línea garantizada','emergency')+(h.unsettled?command('Pagar obligaciones','arrearsPayment'):'')+link('Otras fuentes',8));
+ (h.fundingProposal?line('Faltante proyectado en '+date(h.fundingProposal.month),L(h.fundingProposal.gap)):'')+command('Solicitar línea garantizada','emergency')+(h.unsettled?command('Pagar obligaciones','arrearsPayment'):'')+link('Otras fuentes',8));
 }
 function mergerPanel(){
  return panel('Balances incorporados al grupo',empty('Las disponibilidades de la adquirida se muestran por separado. Se elimina el valor en bolsa de los títulos propios y se reconoce la participación de terceros.')+
@@ -4970,19 +5054,14 @@ function mergerPanel(){
 
 function deskLoan(){
  const destination=value('quickDestination'),account=destination?s.retail.accounts[destination-1]:null;
- const name=$('borrower').value.trim(),score=value('rating'),amount=value('principal');
- ensure(name&&score>=500,'Revisá el nombre y puntaje.');
+ const name=$('borrower').value.trim(),amount=value('principal');
+ ensure(name,'Revisá el nombre.');
  ensure(!account||account.client&&account.holder===name,'El titular debe coincidir con la cuenta de registro.');
  const c=account?holder(account.client):enroll({name,income:value('quickIncome'),expenses:value('quickExpenses'),wealth:0});
  const p={amount,rate:value('annual'),term:value('tenor'),grace:value('grace'),pledge:value('pledge'),kind:0,method:0,fullGrace:0,
- destination:account?.id||0,mode:0,ref:4,delta:0,min:0,max:45,delay:1,speed:100,limit:100,every:1,manual:0,upfront:0,feePct:0,insurance:0,taxRate:0,currency:0,deferred:1,deskScore:score};
+ destination:account?.id||0,mode:value('floating')?2:0,ref:4,delta:value('annual')-refRate(4),min:0,max:45,delay:1,speed:100,limit:100,every:1,manual:0,upfront:0,taxRate:0,currency:0,deferred:1,insurance:value('quickInsurance'),feePct:value('quickFee')};
  const q=submitLoan(c.id,p);
- if(q.state==='Pendiente'&&!q.rule)decideLoan(q,true);
- if(q.state!=='Autorizada')return 'Solicitud #'+q.id+' · '+q.state;
- decideLoan(q,true);
- const x=s.loans.find(v=>v.folio===q.folio);
- x.variable=!!value('floating');if(x.variable)delete x.pricing;
- return 'Crédito #'+x.folio+' · '+(account?'Cuenta '+account.id:'Caja');
+ return 'Solicitud #'+q.id+' · '+q.state+' · Delegación de crédito';
 }
 function payFromAccount(x,a){
  ensure(s.loans.includes(x)&&x.client&&a.client===x.client&&x.serviced!==s.t&&!x.arrears,'Titular, mora o período no válido.');
@@ -5087,10 +5166,10 @@ function settlementCycles(){
 
 // desks
 const CORE_USD_LIMIT=200000000;
-const coreMaxCents=(spot=s.fx)=>CORE_USD_LIMIT*cents(spot);
+const coreMaxCents=(spot=s.fx)=>Number(BigInt(CORE_USD_LIMIT)*decimalUnits(spot,4)/100n);
 const coreMaxHNL=()=>coreMaxCents()/100;
 function assertCoreLimit(amount,spot=s.fx){
- const v=cents(amount),max=coreMaxCents(spot);
+ const v=Number(decimalUnits(amount)),max=coreMaxCents(spot);
  ensure(Number.isFinite(amount)&&Number.isSafeInteger(v)&&Number.isSafeInteger(max)&&max>0&&amount>=0&&v<=max,
  'Máximo por operación: US$200,000,000 · '+L(max/100)+' al tipo de cambio simulado.');
 }
@@ -5107,65 +5186,28 @@ function coreDesk(){return hub().coreDesk??=defaultDesk()}
 function coreRoleRecord(role,result,detail,ref='—',day=dayNo()){
  const list=coreDesk().log;
  list.unshift({role,result,detail,ref,day});
- if(list.length>250)list.pop();
+ if(list.length>250)archive('mesas',idNext(),list.pop());
 }
-function clientCreditRule(c,p,r){
- return hub().policies.find(x=>x.active&&x.kind===p.kind&&(!x.segment||x.segment===c.segment+1)&&
-  x.min<=p.amount&&p.amount<=x.max&&r.score>=x.low&&r.score<=x.high&&p.term<=x.term&&
-  100*(r.due+payment(p.amount,p.rate,p.term-p.grace))/(c.income+c.other)<=x.dti&&
-  p.pledge*100>=x.ltv*p.amount&&r.ead+p.amount<=x.exposure&&r.pd*100<=x.risk&&r.raroc*100>=x.returnMin);
-}
-function evaluateDeskCredit(q,risk){
- if(q.state!=='Pendiente')return false;
- const c=holder(q.client),r=risk||rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
- const match=clientCreditRule(c,q,r);
- delete q.proposal;
- if(match?.action===4)q.proposal={amount:round2(q.amount*.8)};
- if(match?.action===5)q.proposal={term:Math.min(360,q.term+12)};
- if(match?.action===6)q.proposal={rate:Math.min(45,q.rate+1)};
- const actor=match?catalogues.levels[match.level]:'Dirección';
- let result='Escalado',detail='No hay facultad vigente que cubra monto, puntaje y riesgo.';
- if(match&&match.action<2&&match.level<8){
-  let eligible=true;
-  try{
-   checkPerson(c);assertCoreLimit(q.amount);
-   if(match.action===0){
-    checkTerms(q,c,r,q.offer||loanOfferDefaults);
-    if(!q.deferred)checkDisbursement({...q,score:r.score});
-   }
-  }catch(e){eligible=false;detail=e.message}
-  if(eligible){
-   q.score=r.score;q.level=match.level;q.action=match.action;q.rule=match.id;
-   if(match.action===1){q.state='Rechazada';detail='Rechazo conforme a política #'+match.id}
-   else{
-    decideLoan(q,true);
-    detail='Política #'+match.id+' · '+L(q.amount)+(q.deferred?' · pendiente de desembolso':' · desembolsado');
-   }
-   result=q.state;
-  }
- }else if(match){
-  q.level=match.level;q.action=match.action;q.rule=match.id;
-  detail='Política #'+match.id+' · '+catalogues.actions[match.action]+'. Requiere intervención.';
- }
- const signal=result+'|'+detail;
- if(q.coreReview!==signal){
-  q.coreReview=signal;q.reason=detail;
-  coreRoleRecord(0,result,actor+': '+detail,'Exp. '+q.id);
- }
- return result!=='Escalado';
-}
-function runCoreRole(role,today=dayNo()){
- const desk=coreDesk();
+function runCoreRole(role,today=dayNo(),event=3,hour=s.desk.hour,cap=Infinity){
+ ensure(!hub().paused||event!==3,'Automatizaciones pausadas.');
+ if(hub().paused)return;
+
+ const desk=coreDesk();(desk.last??={})[role]=today;
  if(role===0){
   const pending=[...hub().queue].reverse().filter(q=>q.state==='Pendiente');
-  pending.sort((a,b)=>(a.reviewNo||0)-(b.reviewNo||0));
-  for(const q of pending.slice(0,desk.batch)){q.reviewNo=desk.reviews=(desk.reviews||0)+1;evaluateDeskCredit(q)}
+  const rule=q=>hub().policies.find(x=>activePolicy(x)&&x.id===q.rule);
+  pending.sort((a,b)=>(rule(a)?.priority??999)-(rule(b)?.priority??999)||(a.reviewNo||0)-(b.reviewNo||0)||a.id-b.id);
+  let count=0;
+  for(const q of pending)if(evaluateDeskCredit(q,undefined,event,hour)){
+   q.reviewNo=desk.reviews=(desk.reviews||0)+1;
+   if(++count>=desk.batch)break;
+  }
  }else if(role===1){
   const pending=hub().unsettled||0;
   if(!pending)return;
   const free=Math.max(0,Math.floor((s.cash-totalDeposits()*simReg().reserve/100)*100)/100);
   const used=desk.spendDay===today?desk.used:0;
-  const amount=round2(Math.min(pending,free,coreMaxHNL(),Math.max(0,desk.budget-used)));
+  const amount=round2(Math.min(cap,pending,free,coreMaxHNL(),Math.max(0,desk.budget-used)));
   if(amount>0){clearUnsettled(amount);desk.spendDay=today;desk.used=round2(used+amount);coreRoleRecord(1,'Pagado','Caja libre usada para cubrir deuda vencida.',amount,today)}
   else if(!desk.log.some(r=>r.role===1&&r.day===today&&r.result==='Escalado'))coreRoleRecord(1,'Escalado','Sin fondos libres o con presupuesto diario agotado.','Tesorería',today);
  }else if(role===2){
@@ -5185,8 +5227,17 @@ function runCoreRole(role,today=dayNo()){
   const message=gap<-.15?'Tu plazo fijo está '+num(-gap,2)+' puntos por debajo de la referencia. Revisá si conviene captar más sin sacrificar margen.':
    gap>.15?'Tu plazo fijo está '+num(gap,2)+' puntos por encima de la referencia. Revisá el coste del fondeo y la renovación.':
    'Tu plazo fijo está cerca del mercado. No se recomienda cambiar la tasa.';
-  coreRoleRecord(3,'Propuesta',message,'Mes '+s.t,today);
+  const future=round2(reference('dr',2));
+  const demand=round2(s.dep[2]*clamp(-gap*.001,-.03,.03));
+  if(desk.futureOffers){
+   (hub().marketingRates??=[]).push({day:today,rate:future,month:s.t});
+   coreRoleRecord(3,'Oferta futura','Plazo fijo sugerido para nuevas aperturas · '+pct(future),'Mes '+s.t,today);
+  }
+  coreRoleRecord(3,'Propuesta',message+' Campaña de plazo fijo. Captación simulada adicional '+L(demand)+' (0,1 % del saldo por punto). '+' Impacto mensual estimado al igualar la referencia sobre captación actual: '+L(s.dep[2]*gap/1200)+'.','Mes '+s.t,today);
  }else if(role===4){
+  for(const x of hub().claims)if(!x.closed&&x.coreAssigned&&x.coreAssigned.due<today&&!x.escalated){
+   x.escalated=today;x.coreAssigned.owner='Dirección';coreRoleRecord(4,'Vencido','Escalado a Dirección','Reclamo '+x.id,today);
+  }
   for(const claim of [...hub().claims].filter(x=>!x.closed&&!x.coreAssigned).sort((a,b)=>a.day-b.day||a.id-b.id).slice(0,desk.batch)){
    const priority=claim.kind===2?'Alta':'Normal';
    claim.coreAssigned={owner:'Mesa de atención',priority,due:workingDay(today+(priority==='Alta'?1:3))};
@@ -5198,7 +5249,7 @@ function corePeoplePanel(){
  const d=hub().coreDesk||{enabled:[],log:[]};
  return panel('Centro de trabajo · responsables',empty('Cada mesa tiene acciones propias. Los jefes no pueden saltarse límites ni aprobar fuera de sus facultades. Las propuestas no cambian tasas hasta que vos lo decidás.')+
  '<div class="row">'+command('Configurar autonomía','coreRules',0,'primary')+link('Facultades de crédito',33)+link('Tasas de mercado',31)+'</div>'+
- rowsOf('Mesa|Mandato|Ejecución|Acción',coreRoles,(name,i)=>[name,coreMandates[i],pill(d.enabled.includes(i)?'Programada':'Solo manual'),command('Ejecutar '+name,'coreRun',i)])+
+ deskPanels()+
  rowsOf('Fecha|Mesa|Estado|Motivo|Referencia',d.log.slice(0,20),r=>[when(r.day),coreRoles[r.role],esc(r.result),esc(r.detail),esc(String(typeof r.ref==='number'?L(r.ref):r.ref))]));
 }
 function coreHero(){
@@ -5210,6 +5261,7 @@ function coreWorkspace(){
  const mismatch=Object.entries(aux).filter(([k,v])=>v!==(s.book.bal[k]||0)).length;
  const summary=card('Control de operaciones',empty('Simulación local. Exportá tu partida antes de importar otro respaldo.')+
  line('Libro y auxiliares',pill(!mismatch&&!diff?'Conciliados':'Requieren revisión',mismatch||diff?'danger':''))+
+ line('Referencia de cambio · mercado simulado',L(s.fx)+' / USD · '+when(dayNo()))+
  line('Techo por operación','US$ 200,000,000 · '+L(coreMaxHNL()))+
  line('Diferencia histórica identificada',L(diff))+line('Auxiliares con diferencia',mismatch)+
  line('Órdenes reservadas',L(totalOf(h.orders,o=>o.state==='Pendiente'?o.amount:0)))+
@@ -5228,8 +5280,9 @@ workflows.coreRules=()=>{
  const settings=hub().coreDesk??defaultDesk();
  return form('Facultades operativas',{
  ...Object.fromEntries(coreRoles.map((name,i)=>['r'+i,choice(name,yesNo,settings.enabled.includes(i)?1:0)])),
+ futureOffers:choice('CMO · proponer como tasa inicial de nuevos plazos',yesNo,settings.futureOffers||0),
  budget:amountField('CFO · máximo diario HNL',settings.budget),batch:integerField('Máximo de casos por ejecución en cada mesa',settings.batch,1,100)
-},p=>{const d=coreDesk();d.enabled=coreRoles.map((_,i)=>i).filter(i=>p['r'+i]);d.budget=p.budget;d.batch=p.batch},empty('Se respetan las políticas de crédito. Riesgos, Mercadeo y Asesoría se ejecutan al cierre. Finanzas revisa las obligaciones al reanudar y Operaciones revisa pagos cada día. Todo puede ejecutarse también desde el panel.'));
+},p=>{const d=coreDesk();d.enabled=coreRoles.map((_,i)=>i).filter(i=>p['r'+i]);d.futureOffers=p.futureOffers;d.budget=p.budget;d.batch=p.batch},empty('Se respetan las políticas de crédito. Riesgos, Mercadeo y Asesoría se ejecutan al cierre. Finanzas revisa las obligaciones al reanudar y Operaciones revisa pagos cada día. Todo puede ejecutarse también desde el panel.'));
 };
 workflows.coreRun=id=>confirmValley('Ejecutar · '+coreRoles[id],()=>runCoreRole(id),coreMandates[id]);
 const cardCapacity=x=>Math.max(0,(cents(x.limit)-cents(x.balance)-cents(x.authorized||0))/100);
@@ -5260,8 +5313,470 @@ function cupMeter(x){
  (x.blocked?empty('Tarjeta bloqueada: no se autorizan compras nuevas.'): '')+'</div>';
 }
 
+// mandates
+// Evaluación pura. La aprobación y la liquidación se registran por separado.
+const policyModes=['Manual','Asistido','Automático'];
+const triggers=['Al recibir','Día hábil','Al cierre','Ejecución manual'];
+const officials=[...catalogues.levels.slice(1,11),'Dirección'];
+const policyBase=()=>({mode:0,trigger:0,hour:9,start:dayNo(),end:999999,daily:1000000,currency:0,escalate:11,priority:1,wait:0,documents:1});
+function activePolicy(x,today=dayNo()){
+ return x.active&&x.schema===2&&today>=x.start&&today<=x.end;
+}
+function overlaps(x,p){
+ return x.kind===p.kind&&(!x.segment||!p.segment||x.segment===p.segment)&&x.currency===p.currency&&
+ p.start<=x.end&&p.end>=x.start&&p.min<=x.max&&p.max>=x.min&&p.low<=x.high&&p.high>=x.low;
+}
+function validateMandate(p,skip=0){
+ ensure(['kind','segment','level','action','min','max','low','high','term','dti','ltv','exposure','risk','returnMin',...Object.keys(policyBase())].every(k=>Number.isFinite(p[k])),'No evaluable · faltan datos de la política.');
+ ensure(catalogues.loans[p.kind]&&!isEducation(p.kind)&&policyModes[p.mode]&&triggers[p.trigger]&&catalogues.levels[p.level]&&catalogues.actions[p.action]&&officials[p.escalate-1]&&hub().money[p.currency],'Producto, moneda o autoridad incompatible.');
+ ensure(p.mode===2||p.level>0,'Manual y asistido requieren un responsable humano.');
+ ensure(p.start<=p.end&&p.low<=p.high&&p.min<=p.max&&p.low>=0&&p.high<=100&&p.min>=0&&p.daily>=0&&p.hour>=0&&p.hour<24,'Intervalo inválido.');
+ const other=hub().policies.find(x=>x.active&&x.schema===2&&x.id!==skip&&overlaps(x,p));
+ ensure(!other,'Conflicto con la política #'+other?.id+' · se superponen vigencia, puntaje e importe.');
+}
+function publishMandate(data,previous=0,draft=false){
+ const old=previous?byId(hub().policies,previous):null;
+ const root=old?.root||previous;
+ if(!draft)validateMandate(data,previous);
+ const version=root?1+Math.max(...hub().policies.filter(x=>(x.root||x.id)===root).map(x=>x.version||1)):1;
+ const id=idNext(),p={...data,id,root:root||id,version,schema:2,active:!draft,draft,previous};
+ if(old&&!draft){old.active=false;old.replaced=id}
+ hub().policies.push(p);return p;
+}
+function registerRule(p){
+ const {id,root,version,active,previous,...data}=p;
+ return publishMandate({...policyBase(),mode:2,documents:0,...data});
+}
+const policyUsage=(x,day=dayNo())=>totalOf(hub().queue,q=>q.chargedDay===day&&q.chargedRoot===(x.root||x.id)?cents(q.amount):0);
+function assess(c,q,r,candidates=hub().policies){
+ const metrics={score:r.score,dti:100*(r.due+payment(q.amount,q.rate,q.term-q.grace))/(c.income+c.other),
+ coverage:100*q.pledge/q.amount,exposure:r.ead+q.amount,pd:r.pd*100,raroc:r.raroc*100};
+ const fail=why=>({why,metrics});
+ if(![c.income,c.other,q.amount,q.term,q.rate,q.grace,q.pledge,...Object.values(metrics)].every(Number.isFinite))return fail('No evaluable · datos incompletos');
+ const scope=candidates.filter(x=>activePolicy(x)&&x.kind===q.kind&&(!x.segment||x.segment===c.segment+1)&&x.currency===q.currency&&
+ cents(x.min)<=cents(q.amount)&&cents(q.amount)<=cents(x.max)&&r.score>=x.low&&r.score<=x.high).sort((a,b)=>a.priority-b.priority||a.id-b.id);
+ if(scope.length!==1)return fail(scope.length?'Conflicto entre facultades':'Sin facultad para importe, moneda, segmento o puntaje');
+ const x=scope[0],blocked=[];
+ if(q.term>x.term)blocked.push('plazo');
+ if(metrics.dti>x.dti)blocked.push('endeudamiento');
+ if(metrics.coverage<x.ltv)blocked.push('cobertura');
+ if(metrics.exposure>x.exposure)blocked.push('exposición');
+ if(metrics.pd>x.risk)blocked.push('PD');
+ if(metrics.raroc<x.returnMin)blocked.push('RAROC');
+ if(x.documents&&!q.documents)blocked.push('documentación pendiente');
+ if(!q.chargedRoot&&policyUsage(x)+cents(q.amount)>cents(x.daily))blocked.push('cupo diario');
+ try{checkPerson(c);assertCoreLimit(q.amount);checkTerms(q,c,r,q.offer||currentOffer(q.kind))}catch(e){blocked.push(e.message)}
+ return {match:x,metrics,why:blocked.join(' · ')};
+}
+function currentOffer(kind){
+ const current=(hub().offers||[]).filter(x=>x.kind===kind&&x.start<=dayNo()).sort((a,b)=>b.start-a.start||b.id-a.id)[0];
+ return {...loanOfferDefaults,...(current||hub().settings['offer'+kind])};
+}
+function creditTrace(q,text,actor='Motor'){
+ (q.events??=[]).push({day:dayNo(),hour:s.desk.hour,text,actor,policy:q.rule,seq:s.book.seq});
+ q.reason=text;coreRoleRecord(0,q.state,actor+' · '+text,'Exp. '+q.id);
+}
+function chargeMandate(q,x){
+ ensure(activePolicy(x),'Política pausada o vencida.');
+ ensure(!q.chargedRoot&&policyUsage(x)+cents(q.amount)<=cents(x.daily),'Límite diario agotado.');
+ q.chargedDay=dayNo();q.chargedRoot=x.root;q.rule=x.id;q.policyVersion=x.version;
+}
+function evaluateDeskCredit(q,risk,event=3,hour=s.desk.hour){
+ if(q.state!=='Pendiente'||hub().paused)return false;
+ const c=holder(q.client),r=risk||rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
+ const {match:x,why,metrics}=assess(c,q,r);
+ const prev=hub().policies.find(p=>p.id===q.rule);
+ if(!x&&prev&&!activePolicy(prev)){
+  if(q.reason!=='Facultad pausada o vencida')creditTrace(q,'Facultad pausada o vencida');
+  return false;
+ }
+ if(event!==3&&event!==0&&x?.trigger!==event)return false;
+ if(event===1&&(workingDay(dayNo())!==dayNo()||hour<x.hour))return false;
+ const waiting=x&&event!==3&&event!==x.trigger;
+ const key=[x?.id||0,q.id,event,dayNo(),q.documents||0].join('/');
+ if(q.evaluations?.[key])return false;
+ if(!waiting&&q.lastReview!==undefined&&dayNo()-q.lastReview<(x?.wait||0))return false;
+ (q.evaluations??={})[key]=true;
+ if(!waiting)q.lastReview=dayNo();
+ Object.assign(q,{metrics,score:r.score,rule:x?.id||0,level:x?.level??11,action:x?.action??10});
+ delete q.proposal;
+ if(x?.action===4)q.proposal={amount:round2(q.amount*.8)};
+ if(x?.action===5)q.proposal={term:Math.min(360,q.term+12)};
+ if(x?.action===6)q.proposal={rate:Math.min(45,q.rate+1)};
+ let text=why?'Pendiente de '+(officials[x?.escalate-1]||'Dirección')+' · '+why:
+ waiting?'En agenda · '+triggers[x.trigger]:x.mode===0?'Decisión manual · '+officials[x.level-1]:
+ 'Recomendación · '+catalogues.actions[x.action]+' · '+catalogues.levels[x.level];
+ if(!why&&!waiting&&x.mode===2&&x.level<8&&x.action<2){
+  if(x.action===1){q.state='Rechazada';text='Rechazada por motor según política #'+x.id}
+  else{
+   chargeMandate(q,x);sanction(q);q.approver='Motor · #'+x.id;
+   text='Aprobada por motor según política #'+x.id+' v'+x.version;
+   if(!q.deferred){
+    let ready=true;
+    try{checkDisbursement(q)}catch(e){ready=false;text+=' · '+e.message}
+    if(ready){decideLoan(q,true);text+=' · Liquidada'}
+   }
+  }
+ }
+ if(text!==q.coreReview){q.coreReview=text;creditTrace(q,text)}
+ return true;
+}
+function humanDecision(q,approve,actor,document,reason=''){
+ ensure(q.state==='Pendiente','Ya resuelta.');
+ const x=hub().policies.find(p=>p.id===q.rule);
+ if(x)ensure(activePolicy(x)&&!hub().paused,'Política pausada o vencida. Reasigná el expediente.');
+ const c=holder(q.client),r=rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
+ const result=assess(c,{...q,documents:document},r);
+ ensure(result.match===x,'La política cambió. Volvé a evaluar.');
+ ensure(!result.why?.startsWith('No evaluable')&&!result.why?.startsWith('Conflicto'),'No evaluable o conflicto de políticas.');
+ const expected=x?(approve&&x.action===1?11:result.why||!x.level?x.escalate:x.level):11;
+ ensure(actor===expected&&officials[actor-1]&&officials[actor-1]!==q.maker,'Sin permisos para resolver este expediente.');
+ if(approve){
+  ensure(document,'Verificá la documentación y las garantías.');
+  checkPerson(c);checkTerms(q,c,r,q.offer);assertCoreLimit(q.amount);
+  if(x){
+   ensure(!result.why,'Control pendiente · '+result.why);
+   if(x.action===1)ensure(actor===11&&reason.trim().length>=8,'La excepción exige justificación de Dirección.');
+   chargeMandate(q,x);
+  }
+  q.documents=1;sanction(q);q.approver=officials[actor-1];
+ }else q.state='Rechazada';
+ creditTrace(q,(approve?'Autorizada por ':'Rechazada por ')+officials[actor-1]+(reason?' · '+reason:''),officials[actor-1]);
+}
+function verifyMandate(q){
+ const person=holder(q.client);
+ if(q.offer)checkTerms(q,person,rating(person,q.kind,q.amount,q.pledge,q.rate,q.term),q.offer);
+ if(q.chargedRoot){
+  const x=byId(hub().policies,q.rule);
+  ensure(activePolicy(x)&&!hub().paused,'Facultad pausada o vencida.');
+  const c=holder(q.client),r=rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
+  const a=assess(c,q,r);ensure(a.match===x&&!a.why,'Revisión obligatoria · '+(a.why||'cambio de regla'));
+ }
+}
+function inPreview(fn){
+ const state=s,buffer=archiveQueue;
+ s=structuredClone(state);archiveQueue=[];
+ try{return fn()}finally{s=state;archiveQueue=buffer}
+}
+function scheduledCredit(hour){
+ if(!hub().paused&&hub().policies.some(x=>activePolicy(x)&&x.trigger===1&&x.hour<=hour))runCoreRole(0,dayNo(),1,hour);
+}
+
+// studio
+function mandateTable(){
+ return empty('Las reglas en borrador no deciden. Pausar congela las autorizaciones de la versión. Los pagos ya enviados siguen su liquidación.')+
+ rowsOf('Producto y segmento|Modo y estado|Autoriza → escala|Disparador|Por caso / día|Versión|Próxima ejecución|Gestión',hub().policies.slice().reverse(),p=>[
+ catalogues.loans[p.kind]+' · '+(catalogues.segments[p.segment-1]||'Todos')+' · '+(hub().money[p.currency]?.code||'Sin dato'),
+ (policyModes[p.mode]||'Heredada')+' · '+(p.review?'⚠ Revisar':p.draft?'✎ Borrador':!p.active?'Ⅱ Pausada':activePolicy(p)?'✓ Activa':p.start>dayNo()?'◷ Futura':'Vencida'),
+ catalogues.levels[p.level]+' → '+(officials[p.escalate-1]||'Dirección'),triggers[p.trigger]||'Revisar',
+ L(p.max)+' / '+(p.daily===undefined?'—':L(p.daily)+' · libre '+L(Math.max(0,p.daily-policyUsage(p)/100))),'#'+p.id+' · v'+(p.version||1),nextPolicy(p),
+ command('Ver','readPolicy',p.id)+command('Duplicar','copyPolicy',p.id)+command('Editar como nueva versión','delegate',p.id)+
+ (p.active?command('Pausar','policyOff',p.id):'')+command('Probar','testPolicy',p.id)]);
+}
+function nextPolicy(p){
+ if(!p.active||p.end<dayNo()||hub().paused)return '—';
+ const n=Math.max(p.start,dayNo());
+ if(p.trigger===1)return when(workingDay(n+(n===dayNo()&&s.desk.hour>p.hour?1:0)))+' · '+p.hour+' h';
+ return [when(n)+' · al recibir','',when(Math.max(n,serialDay(s.t,monthDays())))+' · cierre','A pedido'][p.trigger];
+}
+function caseButtons(q){
+ let action='';
+ if(q.state==='Pendiente')action=command('Resolver','resolveLoan',q.id);
+ if(q.state==='Autorizada'){
+  try{ensure(dayNo()<=q.expiry,'Autorización vencida');checkDisbursement(q);action=command('Desembolsar','disburse',q.id)}
+  catch(e){action=esc(e.message)}
+ }
+ return '<strong>'+esc(q.state)+'</strong> '+action+command('Evidencia','evidence',q.id)+'<br>'+esc(q.reason||'Sin evidencia histórica');
+}
+workflows.creditJournal=id=>journalModal('CR-'+byId(hub().queue,id).folio);
+workflows.evidence=id=>{
+ const q=byId(hub().queue,id),m=q.metrics;
+ modal('Expediente #'+id,(m?line('Puntaje ponderado /100',num(m.score,4))+line('(Cuotas + cuota nueva) / ingresos',pct(m.dti))+
+ line('Garantía / principal',pct(m.coverage))+line('Cartera + solicitud',L(m.exposure))+line('PD anual · 0,8 % × factor × exp((88 − puntaje)/15)',pct(m.pd))+
+ line('RAROC · (margen − pérdida esperada) / capital de riesgo',pct(m.raroc)):empty('Historial anterior sin indicadores'))+
+ rowsOf('Fecha|Actor|Política|Resultado|Diario al decidir',q.events||[],e=>[when(e.day),esc(e.actor),e.policy||'—',esc(e.text),e.seq])+
+ (q.folio?line('Referencia de liquidación','CR-'+q.folio)+command('Ver asiento','creditJournal',id):''));
+};
+function testMandate(p,previous){
+ validateMandate(p,previous);
+ return inPreview(()=>{
+  const x=publishMandate(p,previous);
+  const cases=hub().queue.filter(q=>q.state==='Pendiente').reverse();
+  return cases.map(q=>{
+   const c=holder(q.client),r=rating(c,q.kind,q.amount,q.pledge,q.rate,q.term);
+   const result=assess(c,q,r,[x]);
+   if(result.why)return '#'+q.id+' · '+result.why;
+   evaluateDeskCredit(q,r,3);
+   return '#'+q.id+' · '+(q.reason||'Sin decisión');
+  }).join('\n')||'Sin expedientes pendientes. Validación de intervalos correcta.';
+ });
+}
+workflows.readPolicy=id=>policyEditor(id,'read');
+workflows.copyPolicy=id=>policyEditor(id,'copy');
+workflows.testPolicy=id=>policyEditor(id,'test');
+workflows.delegate=id=>policyEditor(id,'edit');
+function policyEditor(id,operation){
+ const base={...policyBase(),level:1,action:0,...(id?byId(hub().policies,id):{})};
+ const previous=operation==='copy'?0:id;
+ const schema={
+kind:choice('Producto',catalogues.loans,base.kind),segment:choice('Segmento',['Todos',...catalogues.segments],base.segment),
+ level:choice('Responsable',catalogues.levels,base.level),action:choice('Decisión',catalogues.actions,base.action),
+ min:amountField('Desde HNL',base.min??1000),max:amountField('Hasta HNL',base.max??100000),low:amountField('Puntaje desde',base.low??85,0,100,.001),high:amountField('Hasta',base.high??100,0,100,.001),
+ term:integerField('Meses máximos',base.term??60),dti:amountField('Endeudamiento máximo %',base.dti??45,0,100),ltv:amountField('Garantía mínima %',base.ltv??0),
+ exposure:amountField('Exposición máxima',base.exposure??1e6),risk:amountField('PD máxima %',base.risk??20,0,100),returnMin:amountField('RAROC mínimo %',base.returnMin??0,-100,1000) ,mode:choice('Modo',policyModes,base.mode),currency:choice('Moneda del contrato · montos en HNL',currencyList(),base.currency),
+ escalate:choice('Escalar a',catalogues.levels,base.escalate),trigger:choice('Disparador',triggers,base.trigger),
+ hour:integerField('Hora simulada · UTC−6',base.hour,0,23),start:integerField('Desde día de partida',base.start,1,999999),
+ end:integerField('Hasta día de partida',base.end,1,999999),daily:amountField('Acumulado diario HNL',base.daily),
+ documents:choice('Documentos previos obligatorios',yesNo,base.documents),priority:integerField('Prioridad',base.priority),wait:integerField('Espera mínima en días',base.wait,0,365)};
+ form('Facultades de crédito',schema,()=>{});
+ const box=$('box'),area=document.createElement('div');area.className='policyBody';
+ const main=document.createElement('div');area.append(main);
+ for(const [title,keys] of [['Alcance','kind segment currency mode'],['Quién decide','level action escalate documents'],['Cuándo se evalúa','trigger hour start end priority wait'],['Límites y riesgo','min max daily term low high dti ltv exposure risk returnMin']]){
+  const group=document.createElement('fieldset');group.innerHTML='<legend>'+title+'</legend>';
+  for(const k of keys.split(' '))group.append($('op_'+k).closest('label'));
+  main.append(group);
+ }
+ area.insertAdjacentHTML('beforeend','<section class="policySide"><h3>Vista previa</h3><output id="policyPreview"></output><p>Cola de crédito · Operaciones desembolsa. Puntaje de 0 a 100. Cobertura = garantía / principal. PD y RAROC en porcentaje.</p><output id="trialResult" role="status">Sin simulación</output></section>');
+ box.querySelector('.duo').replaceWith(area);
+ box.querySelector('[onclick="submitValley()"]').remove();
+ const foot=document.createElement('footer');foot.className='policyFoot';
+ foot.append($('error'));box.append(foot);
+ const refresh=()=>{
+  $('trialResult').textContent='Sin simulación';
+  try{
+   const p=readValley(schema);
+   $('policyPreview').textContent=policyModes[p.mode]+' · '+catalogues.loans[p.kind]+'\n'+triggers[p.trigger]+' · '+when(p.start)+'\n'+catalogues.levels[p.level]+' → '+catalogues.levels[p.escalate]+'\n'+L(p.max)+' por caso · '+L(p.daily)+' al día';
+   $('error').textContent='';
+  }catch(e){$('error').textContent=e.message}
+ };
+ area.oninput=refresh;refresh();
+ function button(label,fn,primary=false){
+  const b=document.createElement('button');b.textContent=label;b.className=primary?'primary':'';
+  b.onclick=()=>{try{fn()}catch(e){$('error').textContent=e.message}};foot.append(b);return b;
+ }
+ button('Cancelar',()=>box.close());
+ const trial=button('Probar',()=>{$('trialResult').textContent=testMandate(readValley(schema),previous);$('trialResult').scrollIntoView({block:'nearest'})});
+ if(operation==='read'||operation==='test')area.querySelectorAll('select,input').forEach(el=>el.disabled=true);
+ else for(const draft of [true,false])button(draft?'Guardar borrador':'Activar',()=>{
+  const data=readValley(schema);
+  atomic(draft?'Guardar borrador':'Activar facultad',()=>{publishMandate(data,previous,draft)});
+  box.close();render();
+ },!draft);
+ if(operation==='test')trial.click();
+ box.scrollTop=0;
+}
+function quickPreview(){
+ const out=$('quickView');
+ function show(){
+  try{
+   const amount=value('principal'),n=value('tenor')-value('grace'),fee=amount*value('quickFee')/1200+value('quickInsurance');
+   ensure(n>0,'La gracia supera el plazo.');
+   const account=s.retail.accounts[value('quickDestination')-1];
+   const c=account?.client?holder(account.client):null;
+   const available=c?rating(c).free:value('quickIncome')-value('quickExpenses');
+   const route=$('borrower').value.trim()?inPreview(()=>{
+    deskLoan();const q=hub().queue[0];
+    return q.reason||'Pendiente de evaluación';
+   }):'Completá el titular para simular la decisión';
+   out.textContent='Disponible declarado '+L(available)+' · Cuota inicial sin gracia '+L(payment(amount,value('annual'),n))+' · Cargos iniciales '+L(fee)+' · Ruta prevista · '+route;
+  }catch(e){out.textContent=e.message}
+ }
+ out.closest('.card').addEventListener('input',show);show();
+}
+function deskPanels(){
+ const h=hub(),d=h.coreDesk||defaultDesk();
+ const counts=[h.queue.filter(q=>q.state==='Pendiente').length,Number(!!h.unsettled),h.orders.filter(o=>o.state==='En procesamiento').length,Number(d.proposalMonth!==s.t),h.claims.filter(c=>!c.closed).length];
+ return panel('Agenda local · UTC−6',command(h.paused?'Reanudar automatizaciones':'Pausar automatizaciones','pauseDesk')+
+ empty('El reloj solo corre con la partida abierta. Una pausa conserva los casos y las reservas. Se completan las liquidaciones internas firmes. Los roles son simulados.'))+
+ group(coreRoles.map((role,i)=>{
+  const active=!h.paused&&(d.enabled.includes(i)||!i&&h.policies.some(x=>activePolicy(x)&&[1,2].includes(x.trigger)));
+  return card(role,pill(h.paused?'Ⅱ Pausada':active?'◷ Programada':'✋ Manual')+empty(coreMandates[i])+
+   line('Pendientes',counts[i])+line('Última corrida',d.last?.[i]?when(d.last[i]):'Sin registros')+
+   line('Próxima',!active?'A pedido':i===2?'Al avanzar un día':i===1?'Al reanudar / cierre':i?'Cierre '+when(serialDay(s.t,monthDays())):'Según disparador de cada política')+
+   line('Presupuesto restante',i===1?L(Math.max(0,d.budget-(d.spendDay===dayNo()?d.used:0))):i===0?'Por facultad':'Sin gasto autorizado')+
+   '<div class="row">'+command('Probar sin cambios','dryDesk',i)+command('Ejecutar ahora','coreRun',i)+command('Historial','deskHistory',i)+'</div>');
+ }));
+}
+workflows.pauseDesk=()=>confirmValley('Cambiar pausa',()=>{hub().paused=!hub().paused});
+workflows.deskHistory=i=>modal(coreRoles[i],rowsOf('Fecha|Resultado|Detalle|Referencia',(hub().coreDesk?.log||[]).filter(e=>e.role===i),e=>[when(e.day),esc(e.result),esc(e.detail),esc(String(e.ref))]));
+function dryDesk(i){
+ return inPreview(()=>{
+  const cash=s.cash,head=coreDesk().log[0];
+  runCoreRole(i);
+  const log=coreDesk().log;
+  return {cash:round2(s.cash-cash),cases:log.slice(0,head&&log.includes(head)?log.indexOf(head):log.length)};
+ });
+}
+workflows.dryDesk=i=>{
+ const r=dryDesk(i);modal('Prueba · '+coreRoles[i],line('Cambio de caja previsto',L(r.cash))+rowsOf('Resultado|Motivo',r.cases,x=>[esc(x.result),esc(x.detail)]));
+};
+function ruleDescription(p){
+ const term=(i,op,v,top)=>measures[i]+' '+comparators[op].toLowerCase()+' '+num(v,2)+(op===5?' y '+num(top,2):'');
+ return 'Al cierre, si '+term(p.a,p.op,p.v,p.top)+(p.logic?(p.logic===1?' y ':' o ')+term(p.b,p.op2,p.v2,p.top2):'')+
+ ', '+(p.approval?'se propone a Dirección':'se ejecuta')+' '+autoOptions[p.then]+' hasta '+L(p.budget)+'. En otro caso, '+autoOptions[p.other]+'.';
+}
+function configureForm(title,schema){
+ const box=$('box');
+ if(!box.querySelector)return;
+ const show=(k,on)=>{if(schema[k])$('op_'+k).closest('label').hidden=!on};
+ const heading=(k,name)=>{const label=$('op_'+k).closest('label');label.insertAdjacentHTML('beforebegin','<h3 style="grid-column:1/-1">'+name+'</h3>')};
+ if(schema.groupLimit&&schema.processing){
+  heading('start','Vigencia · solo nuevas solicitudes');
+  heading('minimum','Condiciones del producto');
+  heading('scoreMin','Política de riesgo');
+  heading('legal','Cargos externos y aportación');
+  heading('groupLimit','Concentración');
+ }
+ const conditional=!!schema.logic&&!!schema.op2,rate=!!schema.delta&&!!schema.every;
+ if(!conditional&&!rate)return;
+ const out=document.createElement('output');out.className='agenda';out.style.display='block';out.setAttribute('aria-live','polite');
+ $('error').before(out);
+ if(rate){
+  if(schema.kind&&schema.renew){
+   const suggested=hub().marketingRates?.at(-1)?.rate;
+   if(suggested!==undefined){
+    const original=$('op_rate').value;
+    $('op_kind').addEventListener('change',()=>{$('op_rate').value=value('op_kind')>=26?suggested:original;refresh()});
+   }
+  }
+  const label=$('op_mode').closest('label');
+  label.insertAdjacentHTML('beforebegin',select('Política de tasa','rateClass',['Fija','Vinculada con revisión','Vinculada automática'],value('op_mode')?(value('op_manual')?1:2):0));
+  $('rateClass').onchange=()=>{const cls=value('rateClass');$('op_mode').value=cls?2:0;$('op_manual').value=cls===1?1:0;refresh()};
+  $('op_mode').options[0].disabled=true;show('manual',false);
+ }
+ function refresh(){
+  try{
+   if(conditional){
+    const two=!!value('op_logic');
+    show('top',value('op_op')===5);
+    for(const k of ['b','op2','v2'])show(k,two);
+    show('top2',two&&value('op_op2')===5);
+    out.textContent=ruleDescription(readValley(schema));
+   }else{
+    const linked=!!value('rateClass');
+    for(const k of ['mode','ref','delta','min','max','every','speed','limit','delay'])show(k,linked);
+    const p=readValley(schema);
+    const r=refRate(p.ref);
+    out.textContent=linked?(Number.isFinite(r)?rateRefs[p.ref]+' '+pct(r)+' · '+when(dayNo())+' · próxima revisión '+date(s.t+p.delay)+' · tasa prevista '+pct(quoteRate({...p,active:p.target>0||!!schema.pledge})):'Referencia sin dato válido'):'Tasa fija '+pct(p.rate);
+    out.textContent+=' · contratos firmados modificados: 0';
+   }
+  }catch(e){out.textContent=e.message}
+ }
+ box.querySelector('.duo').addEventListener('input',refresh);refresh();
+ if(conditional){
+  const test=document.createElement('button');test.textContent='Probar';
+  test.onclick=()=>{try{const p=readValley(schema);out.textContent=ruleDescription(p)+' Resultado previsto · '+autoOptions[ruleAction(p)]}catch(e){out.textContent=e.message}};
+  $('error').before(test);box.querySelector('[onclick="submitValley()"]').textContent='Activar';
+ }
+}
+function detailError(node,label){
+ const field=node.closest('label');node.setAttribute('aria-invalid','true');
+ if(!field.querySelector('.fieldError')){
+  const msg=document.createElement('small');msg.textContent='Revisá '+label;msg.className='fieldError';field.append(msg);
+  node.addEventListener('input',()=>{msg.remove();node.removeAttribute('aria-invalid')},{once:true});
+ }
+}
+
+// audit
+// Las cotizaciones se guardan en diezmilésimas. Un único redondeo comercial al convertir.
+function decimalUnits(value,digits=2){
+ ensure(Number.isFinite(value)&&value>=0,'Importe inválido.');
+ const [parts,power='0']=String(value).split('e'),[whole,fraction='']=parts.split('.');
+ const exponent=digits+Number(power)-fraction.length;
+ const amount=BigInt(whole+fraction);
+ const divisor=10n**BigInt(Math.max(0,-exponent));
+ const n=(amount*10n**BigInt(Math.max(0,exponent))+divisor/2n)/divisor;
+ ensure(n<=BigInt(Number.MAX_SAFE_INTEGER),'Importe fuera de rango.');
+ return n;
+}
+function converted(qty,spot){
+ return Number((decimalUnits(qty)*decimalUnits(spot,4)+5000n)/10000n)/100;
+}
+function fxTicket(qty,spot,code='USD',fixed=true){
+ const units=decimalUnits(qty),rate=decimalUnits(spot,4);
+ ensure(rate>0n&&qty===Number(units)/100,'Se requieren unidades con dos decimales y cotización válida.');
+ if(code==='USD')ensure(units<=20000000000n,'Máximo USD 200 millones.');
+ const value=converted(qty,spot);
+ assertCoreLimit(value);
+ return {code,qty,spot,value,day:dayNo(),version:dayNo()*24+s.desk.hour,until:fixed?null:dayNo(),source:'Mercado simulado',round:'Centavo, mitad hacia arriba'};
+}
+function quoteOrder(o){
+ const spot=o.fxQuote??s.fx;
+ if(o.quote){
+  ensure(o.quote.until===null||dayNo()<=o.quote.until,'Cotización vencida. Confirmá una nueva cotización.');
+  ensure(o.quote.value===o.amount&&o.quote.spot===spot,'Instrucción modificada.');
+ }
+ assertCoreLimit(o.amount,spot);
+ if(!o.to&&o.kind===24)ensure(o.amount<=(hub().settings.achLimit??1e6),'Excede el límite ACH simulado.');
+}
+function orderQuote(amount,locked=true){
+ return {...fxTicket(amount,1,'HNL',locked),spot:s.fx,usd:Number((decimalUnits(amount)*10000n+decimalUnits(s.fx,4)/2n)/decimalUnits(s.fx,4))/100};
+}
+workflows.requote=id=>{
+ const o=byId(hub().orders,id);
+ confirmValley('Confirmar nuevo cambio',()=>{
+  ensure(o.state==='Pendiente'&&o.quote?.until!=null&&o.quote.until<dayNo(),'No requiere recotización.');
+  o.fxQuote=s.fx;o.quote=orderQuote(o.amount);o.steps.push('Recotizada a '+s.fx);
+ },'HNL por USD · '+o.fxQuote+' → '+s.fx);
+};
+function fxPosition(i){return i===1?usdPosition():hub().money[i].qty}
+function recordFX(ticket,sell,spread,before){
+ const h=hub(),i=h.money.findIndex(x=>x.code===ticket.code);
+ const previous=(h.fxJournal||[]).find(x=>x.code===ticket.code);
+ const known=before===0||previous&&cents(previous.balance)===cents(before)&&previous.cost!==null;
+ const cost=known?previous?.cost||0:null;
+ const released=known&&sell?round2(cost*ticket.qty/before):0;
+ const result=known&&sell?round2(ticket.value-released):null;
+ const balance=fxPosition(i);
+ const next=balance===0?0:known?round2(cost+(sell?-released:ticket.value)):null;
+ const ref='FX-'+idNext();
+ post(ref+' · '+(sell?'Venta':'Compra')+' de '+ticket.code);
+ const row=s.book.rows[0];
+ if(row?.label.startsWith(ref+' · ')){row.currency=ticket.code;row.ref=ref;row.original=structuredClone(ticket)}
+ (h.fxJournal??=[]).unshift({...ticket,ref,qty:sell?-ticket.qty:ticket.qty,balance,cost:next,realized:result,spread,entry:row?.ref===ref?row.id:null});
+}
+function fxLedger(){
+ const journal=hub().fxJournal||[];
+ return panel('Auxiliar de contado · coste promedio',empty('El diferencial se informa por separado. No se suma nuevamente al resultado de revaluación. Una posición previa sin coste comprobable se identifica como tal.')+
+ rowsOf('Divisa|Unidades actuales|Coste HNL|No realizado al cambio actual',hub().money.slice(1),(m,k)=>{
+  const n=fxPosition(k+1),last=journal.find(x=>x.code===m.code);
+  const known=last&&last.cost!==null&&cents(last.balance)===cents(n);
+  return [m.code,num(n,4),known?L(last.cost):'Sin base',known?L(n*(k?m.spot:s.fx)-last.cost):'—'];
+ })+rowsOf('Folio|Fecha|Divisa|Unidades|Cambio|Equivalente|Realizado|Margen|Asiento',journal,x=>[esc(x.ref),when(x.day),esc(x.code),num(x.qty,2),num(x.spot,4),L(x.value),x.realized===null?'—':L(x.realized),L(x.spread),x.entry||'—']));
+}
+function ledgerLinks(){
+ return panel('Conciliación por titular y contraparte',command('Consultar archivo','browseArchive')+command('Buscar referencia','journalSearch')+
+ rowsOf('Titular|Cuenta|Moneda|Saldo HNL|Mayor HNL|Diferencia',s.retail.accounts,a=>{
+  const k='D'+a.id,v=-(s.book.bal[k]||0);
+  return [esc(a.holder),k,hub().money[a.conditions?.currency]?.code||'Sin dato original',L(a.balance),L(v/100),L((cents(a.balance)-v)/100)];
+ })+rowsOf('Contraparte|Origen|Fecha contable|Fecha valor prevista|Cambio|Equivalente|Estado|Asientos',hub().orders,o=>[
+ esc(o.bank||'Sin identificar'),esc(o.reference),when(o.day),when(o.due),o.fxQuote||'—',o.quote?'USD '+num(o.quote.usd,2):'Sin dato original',esc(o.state),command('Ver asientos','orderJournal',o.id)]));
+}
+async function archivedJournal(){
+ if(!vaultDB)archive('datos',0,{name:s.name});
+ const db=await vaultDB,prefix=hub().origin+'|asientos|';
+ ensure(db,'No está disponible el archivo local.');
+ return new Promise((resolve,reject)=>{
+  const req=db.transaction('records').objectStore('records').getAll(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+ });
+}
+async function journalModal(ref=null,related=''){
+ modal('Diario',empty('Cargando…'));
+ try{
+  const old=await archivedJournal();if(!$('box').open)return;
+  const list=ref===null?old:[...s.book.rows,...old].filter(r=>r.ref===ref||related&&r.ref===related);
+  modal('Diario · '+esc(ref??'archivo'),rowsOf('Asiento|Contable|Valor|Evento|Referencia|Cierre|Detalle',list,r=>[r.id,r.day+' '+date(r.t),r.valueDay?when(r.valueDay):'Sin evidencia',esc(r.label),esc(r.ref||'Histórico'),r.t<s.t?date(r.t):'Abierto',esc(JSON.stringify(r.lines))]));
+ }catch(e){modal('Falló la consulta',empty(esc(e.message)))}
+}
+workflows.browseArchive=()=>journalModal();
+workflows.orderJournal=id=>{const o=byId(hub().orders,id);journalModal(o.reference,o.refund?.reference)};
+workflows.journalSearch=()=>{
+ modal('Buscar referencia','<label class="field">Referencia exacta<input id="searchRef" maxlength="120"></label>'+btn('Consultar',"journalModal($('searchRef').value.trim())"));
+};
+
 // app
-const screens = [dashboard, inbox, reports, loans, depositPage, network, treasury, exchange, finance, banks, team, reputation, regulator, profile, ranking, board, chatScreen, tenders, cardsPage, careerPage,()=>coreWorkspace()+'<div id="books">'+bookPage()+'</div>',payments,creditDesk,risks,timeDesk,business,analytics,
+const screens = [dashboard, inbox, reports, loans, depositPage, network, treasury, exchange, finance, banks, team, reputation, regulator, profile, ranking, board, chatScreen, tenders, cardsPage, careerPage,()=>coreWorkspace()+ledgerLinks()+'<div id="books">'+bookPage()+'</div>',payments,creditDesk,risks,timeDesk,business,analytics,
  monetaryPage,rivalsPage,clientsPage,accountPage,ratePage,bureauPage,delegationPage,treasuryPage,ordersPage,internationalPage,collectionPage,merchantPage,payrollPage,networkPage,governancePage,autoPage,newsPage,reportsPage];
 nav.push(['Mercado','Economía','globe'],['','Competencia','trend'],['Clientes','Registro de clientes','users'],['','Cuentas y plazos','wallet'],['','Tasas vinculadas','trend'],['','Central de riesgos','shield'],['','Delegación de crédito','file'],['Tesorería','Dinero e inversiones','money'],['','Caja y transferencias','wallet'],['','Banca internacional','globe'],['Gestión','Cobranza y garantías','shield'],['','Comercios y POS','card'],['','Recursos humanos','users'],['','Expansión y marketing','store'],['Gobierno','Auditoría y grupo','bank'],['','Automatización','clock'],['','Noticias e historial','mail'],['','Indicadores e informes','trend']);
 function findPage(q){
@@ -5273,12 +5788,13 @@ function render() {
   migrate();post('Movimientos del día');
   let time = $('time')?.selectedIndex ?? 2;
   $('sidebar').innerHTML = '<div class="brand"><svg viewBox="0 0 36 36"><path fill="#e3b974" d="M1 6h8l10 23-4 6zM12 6h8l4 10-4 9zM23 6l12-5-9 13z"/></svg><div>'+esc(hub().profile.logo)+' · Valle<small>'+esc(hub().profile.slogan)+'</small></div></div><input class="finder" oninput="findPage(this.value)" placeholder="Buscar una sección" aria-label="Buscar una sección"><nav>' + [0,1,42,43,27,28,7,16,29,30,4,31,3,32,33,22,37,18,38,35,21,34,6,36,8,17,5,39,10,40,11,25,12,23,41,9,15,14,20,2,26,44,13,19,24].map(i=>{const [section,title,ic]=nav[i];return (section ? '<label>' + section.toUpperCase() + '</label>' : '') + btn(icon(ic) + title + (i === 3 && s.pending.length ? '<i>' + s.pending.length + '</i>' : ''), 'openPage(' + i + ')', i === page ? 'on' : '')}).join('') + '</nav>' + btn(icon('save') + 'Mi partida', 'settings()', 'sidefoot');
-  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + ' · '+s.desk.hour+' h</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => x.absorbed?'':'<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn('Tema','toggleTheme()') + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + link('Ver ofertas laborales',19)+' '+btn('Gestionar partida', 'settings()') + '</div>' : '') + (!s.ended&&s.career.warnings?'<div class="card section spread">'+pill('Junta · '+s.career.warnings+' de 3 advertencias','warn')+esc(s.career.last)+link('Mi carrera',19)+'</div>':'') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
+  $('app').innerHTML = '<header><div class="row">' + btn(icon('menu'), "$('sidebar').classList.toggle('open')", 'menu') + '<span class="date">' + icon('calendar') + s.day + ' ' + date(s.t) + ' · '+s.desk.hour+' h</span>' + pill('T' + (1 + Math.floor(s.t % 12 / 3))) + '</div><div class="row">' + btn(s.usd?'USD → HNL':'HNL → USD','toggleCurrency()') + '<select id="time" aria-label="Tiempo de avance" style="width:auto">' + ['1 día', '1 semana', 'Fin de mes', 'Fin de trimestre'].map((x, i) => '<option value="' + i + '" ' + (i === time ? 'selected' : '') + '>' + x + '</option>').join('') + '</select>' + btn(icon('next') + 'Avanzar', 'advance()', 'primary', !!s.ended) + btn(icon('mail'), 'openPage(1)', 'quiet') + btn(esc(s.ceo === 'Dirección' ? 'DG' : s.ceo.slice(0, 2).toUpperCase()), 'openPage(13)', 'avatar') + '</div></header><div class="ticker"><span>Tasa de referencia <strong>' + pct(s.base) + '</strong></span>' + s.stock.map((x, i) => x.absorbed?'':'<span>' + codes[i] + ' <strong>' + cash(x.price,2) + '</strong>' + change(x.change) + '</span>').join('') + '</div><div class="wrap"><p class="simNotice">Simulación local · Sin dinero real, sin consultas a burós reales y sin certificación. Parámetros y horarios ficticios.</p><div class="heading spread"><div><h1>' + (page === 0 ? 'Panel ejecutivo' : nav[page][1]) + '</h1><p class="muted">' + esc(s.name) + ' &nbsp;·&nbsp; Licencia ' + s.level + ' &nbsp;·&nbsp; ' + num(s.clients) + ' clientes</p></div>' + btn('Tema','toggleTheme()') + btn(icon('save') + 'Mi partida', 'settings()') + '</div>' + (s.ended ? '<div class="card section">' + esc(s.ended) + ' ' + link('Ver ofertas laborales',19)+' '+btn('Gestionar partida', 'settings()') + '</div>' : '') + (!s.ended&&s.career.warnings?'<div class="card section spread">'+pill('Junta · '+s.career.warnings+' de 3 advertencias','warn')+esc(s.career.last)+link('Mi carrera',19)+'</div>':'') + (s.strikes ? '<div class="card section danger">Incumplimiento regulatorio. ' + link('Revisar', 12) + '</div>' : '') + screens[page]() + '</div>';
   if($('messages')){
    $('messages').scrollTop=$('messages').scrollHeight;
    const roster=document.querySelector('.roster'),current=roster.querySelector('.primary');
    if(current)roster.scrollTop=current.offsetTop-roster.offsetTop-95;
   }
+  if(page===22&&$('quickView')?.addEventListener)quickPreview();
   if(page===3)previewRules();
   if(page===4&&$('categoryList'))$('categoryList').onchange=()=>{categoryFilter=value('categoryList')-1;render()};
   if(page===7){$('searchStock').oninput=stockFilter;$('sector').onchange=stockFilter}

@@ -1,3 +1,5 @@
+> Documento histórico de la versión pública anterior. La rama de facultades usa exoneración estricta y su informe de pruebas propio.
+
 # Banca del Valle · informe de auditoría del simulador
 
 ## Integración posterior del Laboratorio Core

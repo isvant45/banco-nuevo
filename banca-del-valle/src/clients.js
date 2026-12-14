@@ -58,6 +58,7 @@ const rateModes=['Fija','Igualar','Diferencial constante','Diferencial porcentua
 const rateRefs=['Corriente','Ahorro','Plazo fijo','Política','Crédito personal','Interbancaria','Exterior'];
 const refRate=k=>k<3?reference('dr',k):[s.base,reference('lr',0),s.base+1.1,3+economy().risk][k-3];
 function quoteRate(p,market=refRate(p.ref)){
+ ensure(!p.mode||Number.isFinite(market),'Referencia sin dato válido.');
  const gap=p.delta;
  const raw=[p.rate,market,market+gap,market*(1+gap/100),market+Math.abs(gap),market-Math.abs(gap),
   p.active?s.dr[2]+gap:s.lr[0]-gap,market+gap+(100-liquidity())*.01,
@@ -66,11 +67,12 @@ function quoteRate(p,market=refRate(p.ref)){
  const step=clamp((raw-p.rate)*p.speed/100,-p.limit,p.limit);
  return round2(clamp(p.rate+step,p.min,p.max));
 }
-function rateFields(active=false){return {mode:choice('Seguimiento',rateModes),ref:choice('Referencia',rateRefs,active?4:2),
- rate:amountField('Tasa inicial %',active?15:4,0,100),delta:amountField('Diferencial',0,-100,100),min:amountField('Piso %',0,0,100),max:amountField('Techo %',active?45:25,0,100),
+function rateFields(active=false){return {mode:choice('Regla de ajuste',rateModes),ref:choice('Referencia',rateRefs,active?4:2),
+ rate:amountField('Tasa inicial %',active?15:4,0,100),delta:amountField('Diferencial · puntos porcentuales o % relativo',0,-100,100),min:amountField('Piso %',0,0,100),max:amountField('Techo %',active?45:25,0,100),
  every:integerField('Revisar cada N meses',1,1,120),speed:amountField('Velocidad %',100,0,100),limit:amountField('Movimiento máximo en puntos',100,0,100),
  delay:integerField('Meses hasta primera revisión',1,1,120),manual:choice('Requiere autorización',yesNo)}}
 function initRate(p){
+ if(!p.mode){p.min=Math.min(p.min,p.rate);p.max=Math.max(p.max,p.rate)}
  ensure(p.min<=p.rate&&p.rate<=p.max,'La tasa inicial debe estar entre el piso y el techo.');
  return {...p,prev:p.rate,next:s.t+p.delay};
 }
@@ -82,7 +84,7 @@ function updateRate(p){
 }
 const rateTargets=['Depósitos generales','Créditos generales','Tarjetas','Mercado monetario','Interbancario'];
 workflows.follow=()=>form('Política de tasa',{target:choice('Cartera',rateTargets),...rateFields()},p=>{
- const q=initRate({...p,active:p.target>0,id:idNext()});hub().rates=hub().rates.filter(x=>x.target!==q.target);hub().rates.push(q);setTarget(q);
+ const q=initRate({...p,active:p.target>0,id:idNext(),signedDay:dayNo()});(hub().oldRates??=[]).push(...hub().rates.filter(x=>x.target===q.target));hub().rates=hub().rates.filter(x=>x.target!==q.target);hub().rates.push(q);setTarget(q);
 });
 function setTarget(p){
  if(!p.target){s.dr[2]=p.rate;s.gaps.dr[2]=p.rate-refRate(2)}
@@ -106,10 +108,10 @@ workflows.approveRate=id=>confirmValley('Autorizar revisión',()=>{
 });
 function ratePage(){
  return panel('Seguimiento de mercado',command('Vincular cartera','follow',0,'primary')+empty('El diferencial se conserva al alcanzar los límites. La variación financiera proyectada usa los saldos vigentes durante un mes, sin crecimiento.')+
- rowsOf('Producto|Antes|Actual|Mercado|Diferencial|Piso|Techo|Revisión|Impacto mensual|Autorización',pricePolicies(),p=>{
+ rowsOf('Producto|Modalidad|Antes|Actual|Mercado|Diferencial|Piso|Techo|Revisión|Impacto mensual|Autorización',pricePolicies(),p=>{
  const balance=p.target===0?s.dep[2]:p.target===1?credit()-creditCardsBalance():p.target===2?creditCardsBalance():p.target===3?bonds():p.target===4?debt():
  s.retail.accounts.find(a=>a.conditions===p)?.balance??s.loans.find(x=>x.pricing===p)?.amount??0;
- return [esc(p.name||rateTargets[p.target]),pct(p.prev),pct(p.rate),pct(refRate(p.ref)),num(p.delta,2),pct(p.min),pct(p.max),date(p.next),
+ return [esc(p.name||rateTargets[p.target]),!p.mode?'Fija':p.manual?'Vinculada con revisión':'Vinculada automática',pct(p.prev),pct(p.rate),p.mode?pct(refRate(p.ref)):'—',p.mode?num(p.delta,2):'—',p.mode?pct(p.min):'—',p.mode?pct(p.max):'—',p.mode?date(p.next):'—',
  L(balance*(quoteRate(p)-p.rate)/1200*(p.active&&p.target!==4?1:-1)),p.proposed===undefined?rateModes[p.mode]:command('Aplicar '+pct(p.proposed),'approveRate',p.id)]}))+
  panel('Incrementa · topes obligatorios',line('Mercado a plazo',pct(refRate(2)))+line('Básica',pct(marketCap(1)))+line('Élite',pct(marketCap(2)))+link('Productos y tasas',4));
 }
@@ -128,7 +130,7 @@ function openContract(id,data){
  ensure(p.balance>=p.minimum&&p.balance<=p.top,'Monto fuera del rango.');
  const peg=p.kind===15?1:p.kind===16?2:0;
  const term=p.kind>=26?(fixedDays[p.kind-26]||p.days):0;
- const tariff={...depositDefaults,...hub().settings['deposit'+p.kind]};
+ const tariff=currentDepositFee(p.kind);
  ensure(p.balance>=tariff.open,'Apertura inferior al mínimo del producto.');
  ensure(!tariff.segment||tariff.segment===c.segment+1,'Segmento fuera del producto.');
  spend(tariff.acquisition);c.profit-=tariff.acquisition;
@@ -198,16 +200,21 @@ function peopleMonth(){
 }
 // Las modificaciones de tarifa no cambian contratos ya firmados.
 const depositDefaults={open:1,average:0,tier:0,bonus:0,inactive:0,insufficient:0,acquisition:0,operation:0,service:0,technology:0,card:0,budget:0,margin:2,frequency:1,segment:0};
+function currentDepositFee(kind){
+ const version=(hub().depositFees||[]).filter(x=>x.kind===kind&&x.start<=dayNo()).sort((a,b)=>b.start-a.start||b.id-a.id)[0];
+ return {...depositDefaults,...(version||hub().settings['deposit'+kind])};
+}
 workflows.tariff=()=>form('Producto de captación',{kind:choice('Producto',allDeposits)},({kind})=>()=>{
- const p=hub().settings['deposit'+kind]||depositDefaults;
+ const p=currentDepositFee(kind);
  form('Nuevas aperturas · '+allDeposits[kind],{
+ start:integerField('Reemplazar desde día de partida',dayNo(),dayNo(),999999),
  segment:choice('Segmento objetivo',['Todos',...catalogues.segments],p.segment),open:amountField('Mínimo de apertura',p.open),average:amountField('Promedio requerido',p.average),
  tier:amountField('Umbral de saldo escalonado',p.tier),bonus:amountField('Tasa adicional en puntos',p.bonus,0,20),
  inactive:amountField('Inactividad mensual',p.inactive),insufficient:amountField('Saldo insuficiente',p.insufficient),
  acquisition:amountField('Adquisición por alta',p.acquisition),operation:amountField('Operación mensual',p.operation),
  service:amountField('Atención',p.service),technology:amountField('Tecnología',p.technology),card:amountField('Tarjeta',p.card),
  budget:amountField('Presupuesto comercial',p.budget),margin:amountField('Margen objetivo %',p.margin,0,100),frequency:integerField('Capitalizar cada N meses',p.frequency,1,12)
- },q=>{hub().settings['deposit'+kind]={...q,t:s.t}},empty('El plazo fijo liquida al vencimiento. Incrementa respeta su techo incluso con bonificaciones.'));
+ },q=>{(hub().depositFees??=[]).push({...q,t:s.t,kind,id:idNext()})},empty('El plazo fijo liquida al vencimiento. Incrementa respeta su techo incluso con bonificaciones.'));
 });
 function retailClose(a){
  const p=a.conditions,f=a.tariff||depositDefaults,customer=holder(a.client);

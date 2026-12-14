@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 def verify(pw, url):
     b=pw.chromium.launch(executable_path='/usr/bin/chromium')
-    p=b.new_page()
+    p=b.new_context().new_page()
     p.set_default_timeout(5000)
     errors=[]
     p.on("pageerror",lambda e:errors.append(str(e)))
@@ -42,7 +42,15 @@ def verify(pw, url):
     click('Ver cronograma')
     assert p.locator('dialog tbody tr').count()==24
     click('Cerrar')
-    click('Desembolsar')
+    click("Enviar a evaluación")
+    assert p.evaluate("hub().queue[0].state==='Pendiente'")
+    go(33)
+    click("Resolver")
+    p.select_option('#op_document','1')
+    click("Confirmar")
+    click("Desembolsar")
+    click("Confirmar")
+    go(22)
     assert p.evaluate('s.loans.at(-1).managed')
     click('Gestionar')
     p.fill('#adjust','1000')
@@ -109,6 +117,60 @@ def verify(pw, url):
         click("Confirmar")
         assert not p.locator('dialog[open] #error').count(),(title,p.locator('dialog #error').inner_text(),errors)
         assert not errors,errors
+    go(33)
+    for width in (1366,390):
+        p.set_viewport_size({"width":width,"height":820})
+        click("Nueva regla")
+        assert p.evaluate("document.querySelector('#box').scrollWidth<=document.querySelector('#box').clientWidth+1")
+        assert p.locator(".policyFoot").bounding_box()["y"]<820
+        assert p.locator("#box").bounding_box()["width"]>=(1000 if width>400 else 385)
+        for theme in ("claro","oscuro"):
+            ratio=p.evaluate("""() => {
+                const l=rgb=>rgb.match(/[0-9]+/g).slice(0,3).map(v=>v/255)
+                  .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+                  .reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);
+                return Math.min(...['.policyFoot .primary','.policySide','#op_max'].map(selector=>{
+                  const st=getComputedStyle(document.querySelector(selector));
+                  const a=l(st.color),b=l(st.backgroundColor);
+                  return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+                }))
+            }""")
+            print("Contraste mínimo de muestra",theme,width,round(ratio,2))
+            assert ratio>=4.5
+            p.evaluate("toggleTheme()")
+            p.wait_for_timeout(220)
+        p.keyboard.press("Tab")
+        assert p.evaluate("document.activeElement.matches(':focus-visible')")
+        before=p.evaluate("JSON.stringify(s)")
+        click("Probar")
+        assert before==p.evaluate("JSON.stringify(s)")
+        click("Cancelar")
+        assert p.evaluate("document.activeElement.textContent==='Nueva regla'")
+    click("Nueva regla")
+    click("Guardar borrador")
+    assert p.evaluate("hub().policies[0].draft&&!hub().policies[0].active")
+    p.reload()
+    go(33)
+    click("Editar como nueva versión")
+    p.select_option("#op_kind","3")
+    click("Activar")
+    assert p.evaluate("hub().policies[1].active")
+    click("Pausar")
+    click("Confirmar")
+    assert p.evaluate("!hub().policies[1].active")
+    click("Tarifario")
+    click("Confirmar")
+    p.fill("#op_processing","10")
+    click("Confirmar")
+    assert p.evaluate("currentOffer(0).processing===10")
+    go(31)
+    click("Vincular cartera")
+    assert not p.locator("#op_delta").is_visible()
+    p.select_option("#rateClass","1")
+    assert p.locator("#op_delta").is_visible()
+    click("Cerrar")
+    p.set_viewport_size({"width":1366,"height":900})
+    print("Facultades, foco, borrador, tarifa y agenda responsive OK")
     go(29)
     submit("Registrar cliente",{"name":"Elena"})
     submit("Cuenta",{"balance":50000})
@@ -167,9 +229,19 @@ def verify(pw, url):
     submit("Fideicomiso",{"owner":"Consorcio"})
     submit("Emitir póliza",{"name":"Luz","payer":"Luz","to":"Rosa"})
     go(42)
-    submit("Crear regla")
+    click("Crear regla")
+    assert not p.locator("#op_b").is_visible()
+    p.select_option("#op_logic","1")
+    assert p.locator("#op_b").is_visible()
+    p.select_option("#op_op2","5")
+    assert p.locator("#op_top2").is_visible()
+    p.select_option("#op_logic","0")
+    click("Probar")
+    assert p.evaluate("!hub().rules.length")
+    click("Activar")
     submit("Configurar autonomía",{"r2":1,"r3":1,"budget":700})
-    submit("Ejecutar Mercadeo · CMO")
+    p.get_by_role("button",name="Ejecutar ahora",exact=True).nth(3).click()
+    click("Confirmar")
     assert "Propuesta" in p.locator("main").inner_text()
     p.reload()
     assert p.evaluate("coreDesk().budget===700&&coreDesk().enabled.includes(2)")
@@ -249,6 +321,48 @@ def verify(pw, url):
     assert p.evaluate("s.cash")==money+1000
     assert p.evaluate("valid(s)&&reconciled()")
     assert not errors,errors
+    # Dos pestañas sobre el mismo origen. La segunda debe rechazar el saldo obsoleto.
+    other=p.context.new_page()
+    other.goto(url)
+    other.evaluate("openPage(35)")
+    other.get_by_role("button",name="Nueva orden",exact=True).click()
+    other.fill('#op_reference','OTRA')
+    go(35)
+    submit("Nueva orden",{"reference":"VIGENTE","auto":0,"amount":25})
+    other.get_by_role("button",name="Confirmar",exact=True).click()
+    assert "Otra pestaña" in other.locator("dialog #error").inner_text()
+    other.close()
+    p.reload()
+    assert p.evaluate("hub().orders.filter(o=>o.reference==='VIGENTE').length===1&&!hub().orders.some(o=>o.reference==='OTRA')")
+    print("Dos pestañas y orden pendiente OK")
+    # Movimientos sintéticos completos. Trasladar y devolver caja, sin alterar el patrimonio.
+    p.evaluate("""() => {
+        for(let i=0;i<1020;i++){
+            teller({action:i%2,where:0,amount:1});
+            post('Prueba de archivo '+i);
+        }
+        save()
+    }""")
+    go(20)
+    click("Consultar archivo")
+    p.wait_for_selector("dialog tbody td")
+    click("Cerrar")
+    go(24)
+    with p.expect_download() as d:click("Copia completa con historial")
+    payload=d.value.path().read_bytes()
+    source=json.loads(payload)["payload"]
+    assert sum(k.startswith("asientos|") for k,v in source["records"])>=20
+    click("1 mes")
+    p.locator("#upload").set_input_files({"name":"historial.json","mimeType":"application/json","buffer":payload})
+    p.wait_for_function("s.t===0&&s.book.seq>1000")
+    p.reload()
+    assert p.evaluate("reconciled()&&valid(s)&&hub().orders.some(o=>o.reference==='VIGENTE'&&o.state==='Pendiente')")
+    go(24)
+    with p.expect_download() as d:click("Copia completa con historial")
+    after=json.loads(d.value.path().read_bytes())["payload"]
+    del after["state"]["valle"]["origin"], source["state"]["valle"]["origin"]
+    assert after==source
+    print("Restauración íntegra con archivo y orden pendiente",after["state"]["book"]["seq"])
     print("OK")
     b.close()
 

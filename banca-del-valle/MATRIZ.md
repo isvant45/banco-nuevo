@@ -1,3 +1,5 @@
+> Documento histórico de la versión pública anterior. La rama de facultades usa exoneración estricta y su informe de pruebas propio.
+
 # Banca del Valle · matriz e informe de verificación
 
 Una sola aplicación integra las 36 áreas del diseño en 45 pantallas. Cada fila indica el alcance que se implementó y la evidencia disponible. «Probada» se refiere al recorrido indicado. «En desarrollo» identifica un modelo parcial o una verificación insuficiente. No se certifica que todas las combinaciones del diseño estén completas.

@@ -236,6 +236,32 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .night :is(.corePreview,.coreMeter){background:#143b45;border-color:#3a6b72;color:#e2f7f2}
 .night .corePreview output{color:#c5fae6}.night .corePreview output[data-error=true]{color:#ffb5bb}
 @media(max-width:650px){.coreHero{grid-template-columns:1fr}.coreHero .row{justify-content:flex-start}}
+.simNotice{color:#455b70;font-size:13px;margin:4px 0 12px}
+#box:has(.policyBody){width:min(1100px,96vw);max-width:none;padding:0;max-height:94dvh}
+#box:has(.policyBody)>.spread{margin:16px 22px}
+.policyBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,30%);gap:18px;padding:0 20px 20px;align-items:start}
+.policyBody fieldset{min-width:0;border:1px solid #91a9b8;border-radius:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;margin:0 0 16px}
+.policyBody legend{font-weight:bold;padding:0 6px}
+.policySide,.policyFoot,.agenda{background:#eef6f5;color:#103f43;padding:16px;border-radius:12px}
+.policySide{position:sticky;top:10px;max-height:65dvh;overflow:auto;white-space:pre-line}
+.policyFoot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;z-index:4;background:#fff;border-top:1px solid #9bb9bc}
+.policyFoot #error{margin:0;flex:1 1 100%;max-height:11vh;overflow:auto}
+.policyFoot #error:empty,[hidden]{display:none!important}
+.night :is(.policyFoot,.policySide,.agenda){background:#193d53;color:#edfaff}
+.night :is(legend,h3,.coreMeter small){color:#e3f6ff}
+.night :is(#error,.fieldError){color:#ffb6b6}
+.fieldError,#error{color:#9e1c2e}
+[aria-invalid=true]{border:2px solid #ba3543}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a46500;outline-offset:2px}
+.night :focus-visible{outline-color:#ffda78}
+@media(max-width:720px){
+ #box:has(.policyBody){width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+ .policyBody{grid-template-columns:minmax(0,1fr);padding:0 12px 14px}
+ .policyBody fieldset{grid-template-columns:1fr}
+ .policySide{position:static;max-height:none}
+ .policyFoot{gap:5px;padding:10px;justify-content:center}
+ .policyFoot button{padding:8px;font-size:13px}
+}
 </style></head>
 <body><aside id="sidebar"></aside><main id="app"></main><dialog id="box"></dialog><div id="toast" role="status"></div><input type="file" id="upload" accept=".json,.gz" hidden>
 <script>/* MOTOR */</script></body></html>
