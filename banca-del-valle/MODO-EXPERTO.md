@@ -1,6 +1,6 @@
 # Banca del Valle · Dirección bancaria
 
-Entrega local para una sola partida activa. Todo el dinero, las personas y las entidades son simulados. No se solicita acceso a cuentas ni se consulta un buró.
+En [GitHub Pages](https://isvant45.github.io/banco-nuevo/) se conserva la partida del navegador y su archivo histórico. Abrí **Modo Experto → Activar en esta partida** para empezar. La copia local admite una partida activa independiente. Todo el dinero, las personas y las entidades son simulados. No se solicita acceso a cuentas ni se consulta un buró.
 
 ## Jugar y migrar
 
@@ -8,7 +8,7 @@ Entrega local para una sola partida activa. Todo el dinero, las personas y las e
 2. Para traer una partida, en el simulador de origen elegí **Mi partida → Copia completa con historial**. Conservá intacto ese archivo. Un JSON simple solo contiene el estado activo. El archivo completo incluye el historial que ya pasó a IndexedDB.
 3. En la copia local usá **Mi partida → Importar**. Comprobá caja, posición del diario, historial y configuración. Desde **Modo Experto → Activar en esta partida** se agregan las mediciones y el mandato asistido. El CFO comienza con cupo cero. No se asignan versiones de score retrospectivas.
 4. Para probar el caso independiente elegí **Modo Experto → Caso de L 8 millones**. Al confirmar se reemplaza el respaldo 0 con la partida actual. Exportá antes cualquier respaldo que quieras conservar. **Restaurar respaldo 0** intercambia ambas partidas. Volver a abrir un caso reemplaza de nuevo el respaldo 0.
-5. El estado usa la clave local `valle-experto-v1` y el archivo `valle-archivo-experto`. La copia no lee ni escribe las claves antiguas. Para volver al original, usá el archivo anterior en la versión de origen. No importes una partida de Experto en una versión que desconozca las instrucciones pendientes.
+5. GitHub Pages conserva las claves históricas `valle-gestion-4` y `valle-archivo`. La copia local usa la clave local `valle-experto-v1` y el archivo `valle-archivo-experto`. La copia no lee ni escribe las claves antiguas. Para volver al original, usá el archivo anterior en la versión de origen. No importes una partida de Experto en una versión que desconozca las instrucciones pendientes.
 
 ## La primera decisión
 
@@ -28,7 +28,7 @@ Para ensayar una corrida, deterioro del sector 0 o alza de tasas con salida de d
 
 ## Cambios frente a GitHub Pages
 
-El despliegue exitoso 8547332941 corresponde al commit `449c900fda7b78adef047636875d841ad71a95b9`, ejecución 49381006610, artefacto `github-pages` 16802753624 con digest informado por GitHub `sha256:614209fb66857bf005653bc9210ed0463895f77cca36f33546b30f511a5692ee`. La descarga directa dio HTTP 403. Para reproducir se extrajo el HTML de ese commit con SHA-256 `dfb75a31c0012e7278ed77dc53a311510a669aa25c61fe67993e296f9cda4145`. No se compararon los bytes remotos. La entrega queda en la rama local `laboratorio/experto`.
+El despliegue anterior 8547332941 corresponde al commit `449c900fda7b78adef047636875d841ad71a95b9`, ejecución 49381006610, artefacto `github-pages` 16802753624 con digest informado por GitHub `sha256:614209fb66857bf005653bc9210ed0463895f77cca36f33546b30f511a5692ee`. La descarga directa dio HTTP 403. Para reproducir se extrajo el HTML de ese commit con SHA-256 `dfb75a31c0012e7278ed77dc53a311510a669aa25c61fe67993e296f9cda4145`. No se compararon los bytes remotos. El desarrollo se realizó en la rama `laboratorio/experto`.
 
 - La prueba de estrés y la escalera usan vencimientos. La prueba incluye cierre, mínimo y primer déficit. Se integraron el libro, facultades, cola, línea garantizada y carrera. No se recrearon esos módulos.
 - El nuevo calendario incluye 30 cierres diarios y nueve tramos semanales hasta +90. El último tiene cuatro días. Las filas separan contrato e hipótesis. Las renovaciones y salidas de depósitos son supuestos de liquidez. Las órdenes externas son compromisos proyectados y mantienen sus requisitos de confirmación. Las carteras sin calendario se señalan. Las filiales agregadas solo muestran información verificable y nunca prestan su efectivo automáticamente.
