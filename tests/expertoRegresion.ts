@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { game } from './expertoVM.ts';
+import { readFileSync } from 'node:fs';
+const g=game(null,process.argv[2]?readFileSync(process.argv[2], 'utf8'):undefined);
+g.run("s.cash+=12000000;s.debts.push({name:'Prueba',term:1,amount:12000000,rate:0});post('Deuda sintética')");
+const a=g.run('stressTests()'),capital=g.run('capital()');
+g.run('s.debts.at(-1).term=12');
+const b=g.run('stressTests()');
+assert.equal(capital,g.run('capital()'));
+const different=a.filter((r:string[],i:number)=>JSON.stringify(r)!==JSON.stringify(b[i])).length;
+console.log({filas:a.length,diferentes:different,unMes:a[0],doceMeses:b[0]});
+assert.equal(different,17,'El vencimiento debe modificar las 17 proyecciones');

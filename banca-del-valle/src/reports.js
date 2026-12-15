@@ -1,13 +1,14 @@
 function stressTests(){
- const h=hub(),gross=credit(),dp=totalDeposits(),largest=Math.max(0,...s.loans.map(a=>a.amount)),top=Math.max(...s.dep,...s.retail.accounts.map(a=>a.balance),0);
+ const gross=credit(),dp=totalDeposits(),largest=Math.max(0,...s.loans.map(a=>a.amount)),top=Math.max(...s.dep,...s.retail.accounts.map(a=>a.balance),0);
  const fxExposure=foreign()+ledgerExtension().currencies+totalOf(s.loans.filter(x=>x.currency),x=>x.amount)-totalOf(s.retail.accounts.filter(x=>x.conditions?.currency),x=>x.balance);
- const earnings=Math.max(0,s.reports[0]?.net||0);
- const impacts=[[0,.08*gross],[.05*dp,.035*gross],[0,-.2*fxExposure],[0,dp*.02],[0,.25*totalOf(s.loans,x=>Math.min(x.amount,x.pledge||0))],[0,largest*.68],[top,0],[0,.4*earnings],[debt(),0],[.3*dp,.12*gross],[.12*dp,.015*assets()],[dp*.03,earnings*.25+50000]];
+ const forecast=liquidityPlan(),earnings=Math.max(0,s.reports[0]?.net||0);
+ const impacts=[[0,.08*gross],[.05*dp,.035*gross],[0,-.2*fxExposure],[0,dp*.02],[0,.25*totalOf(s.loans,x=>Math.min(x.amount,x.pledge||0))],[0,largest*.68],[top,0],[0,.4*earnings],[0,0],[.3*dp,.12*gross],[.12*dp,.015*assets()],[dp*.03,earnings*.25+50000]];
  const list=[10,20,30,50,70].map(k=>['Retiro '+k+' %',dp*k/100,0]);
  catalogues.stress.slice(1).forEach((name,i)=>list.push([name,...impacts[i]]));
  return list.map(([title,w,l])=>{
-  const available=s.cash+h.cb-w,net=capital()-l;
-  return [title,L(w),L(l),L(available),L(net),ratioText(net,gross+1.5*stocks()),net<0?'Recapitalizar':available<0?'Solicitar línea y liquidar títulos':'Mantener colchón'];
+  const available=forecast.end30-w,net=capital()-l;
+  const low=forecast.min30-w,first=forecast.days.slice(0,30).find(x=>x.cash<w);
+  return [title,L(w),L(l),L(available),L(low),first?'+'+first.d:'—',L(net),ratioText(net,gross+1.5*stocks()),net<0?'Recapitalizar':low<0?'Solicitar línea y liquidar títulos':'Mantener colchón'];
  });
 }
 function indicators(){
@@ -95,7 +96,7 @@ function reportsPage(){
  panel('Indicadores explicados',table(['Indicador','Valor','Cálculo','Interpretación'],indicators()))+
  panel('Distribución de pérdidas crediticias',empty('10,000 escenarios con impagos independientes y exposición neta de garantías. Se usa la probabilidad de deterioro por etapa de cada contrato. El cálculo no modifica la partida.')+btn('Simular pérdidas','runDistribution()')+btn('Detener cálculo','stopDistribution()')+'<div role="status" id="distribution"></div>')+
  panel('Vigilancia · índices de exposición simulados',riskBoard())+
- panel('Contingencias · simulación sin afectar saldos',table(['Evento','Salidas','Pérdida','Disponible','Patrimonio','Solvencia','Acción'],stressTests()))+
+ panel('Contingencias · simulación sin afectar saldos',table(['Evento','Salidas','Pérdida','Caja día 30','Mínimo','Primer déficit','Patrimonio','Solvencia','Acción'],stressTests()))+
  panel('Archivo del dispositivo',btn('Descargar historial local','archiveExport()')+btn('Cambiar tema','toggleTheme()')+link('Copias y partidas',24));
 }
 function toggleTheme(){hub().dark=!hub().dark;paintTheme();save()}

@@ -86,7 +86,7 @@ function corePeoplePanel(){
  rowsOf('Fecha|Mesa|Estado|Motivo|Referencia',d.log.slice(0,20),r=>[when(r.day),coreRoles[r.role],esc(r.result),esc(r.detail),esc(String(typeof r.ref==='number'?L(r.ref):r.ref))]));
 }
 function coreHero(){
- return '<section class="coreHero"><div><small>BANCA DEL VALLE · DIRECCIÓN</small><h2>Centro de mando del banco</h2><p>Tomá decisiones, delegá tareas y seguí el dinero hasta el libro.</p></div><div class="row">'+link('Control de operaciones',20)+link('Transferencias',35)+link('Tarjetas y cupos',38)+link('Responsables',42)+'</div></section>';
+ return '<section class="coreHero"><div><small>BANCA DEL VALLE · DIRECCIÓN</small><h2>Centro de mando del banco</h2><p>Tomá decisiones, delegá tareas y seguí el dinero hasta el libro.</p></div><div class="row">'+link('Modo Experto',45)+link('Control de operaciones',20)+link('Transferencias',35)+link('Tarjetas y cupos',38)+link('Responsables',42)+'</div></section>';
 }
 function coreWorkspace(){
  const h=hub(),diff=(s.book.bal.error||0)/100;

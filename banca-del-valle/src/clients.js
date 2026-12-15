@@ -190,7 +190,13 @@ function peopleMonth(){
   x.loyalty=clamp(.85*x.loyalty+.15*x.satisfaction,0,100);
   const a=accountsFor(x.id).find(v=>v.conditions&&!v.blocked&&!v.pledged&&!termOf(v));
   if(x.auto&&a&&!x.reviewRequired&&(!x.validUntil||x.validUntil>=dayNo())){
-   const v=round2(clamp((x.income*(1+(x.seasonal||0)*.01*Math.sin(s.t*Math.PI/6))-x.expenses-x.externalDue)*(x.saving??4)*.01+(a.current-refRate(1))*x.tolerance,-Math.min(spendable(a),Math.max(0,s.cash)),Math.max(0,a.conditions.top-a.balance)));
+   let incentive=(a.current-refRate(1))*x.tolerance;
+   if(expert()){
+    incentive=x.nextDepositFlow||0;
+    const group=x.segment%3;
+    x.nextDepositFlow=round2(x.income*demandSignal(group,a.current)*(.5+x.tolerance/100));
+   }
+   const v=round2(clamp((x.income*(1+(x.seasonal||0)*.01*Math.sin(s.t*Math.PI/6))-x.expenses-x.externalDue)*(x.saving??4)*.01+incentive,-Math.min(spendable(a),Math.max(0,s.cash)),Math.max(0,a.conditions.top-a.balance)));
    if(v){transactionLine(a,v,'Flujo del titular');s.cash+=v}
   }
   if(x.loyalty<35)x.bank=(x.bank+1)%24;

@@ -65,11 +65,13 @@ function submitLoan(id,p){
  const offer=currentOffer(p.kind);
  checkTerms(p,c,risk,offer);
  const q={maker:'Originación',registeredBy:s.ceo,offer,...initRate({...p,active:true}),sourceRef:ref,signature,id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
+ if(expert())q.model={pd:risk.pd,weights:risk.weights.slice(),scale:hub().settings['weights'+q.kind]?.scale??1};
  hub().queue.unshift(q);
  evaluateDeskCredit(q,risk,0);
  return q;
 }
 function checkDisbursement(q){
+ guardCredit();
  verifyMandate(q);
  assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
@@ -107,7 +109,7 @@ function decideLoan(q,yes){
  }
  if(q.offer?.processing)spend(q.offer.processing);
  Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,applicationOrder:['seguro','impuesto','comisión','intereses','principal'],paymentVersion:1,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
- Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;creditTrace(q,'Liquidada · CR-'+x.folio,'Operaciones');
+ recordVintage(x,q,c);Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;creditTrace(q,'Liquidada · CR-'+x.folio,'Operaciones');
  const fee=round2(q.amount*q.upfront/100);collect(fee);c.profit+=fee;
 }
 workflows.requestLoan=id=>form('Solicitud · '+holder(id).name,{sourceRef:inputText('Referencia comercial','EXP-'+(hub().serial+1)),kind:choice('Destino',catalogues.loans),amount:amountField('Principal o costo educativo HNL',20000,1),term:integerField('Meses',24),
@@ -191,14 +193,14 @@ function pursue(x,p){
  if(op===12){x.rate=Math.min(x.rate,p.v);delete x.pricing;x.variable=false;return}
  if(op===13){ensure(p.term<x.term,'La gracia debe terminar antes del vencimiento.');x.grace=p.term;return}
  if(op===19){const old=payment(x.amount,x.rate,x.term);modifyLoan(x.folio,0,p.v);if(x.amount)x.term=Math.min(x.term,Math.max(1,Math.ceil(x.rate?-Math.log1p(-x.amount*x.rate/1200/old)/Math.log1p(x.rate/1200):x.amount/old)));return}
- if(op===14){ensure(p.v>0&&p.v<=x.amount,'Condonación fuera del saldo.');x.amount=round2(x.amount-p.v);cost(0);s.expense+=p.v;release(x);if(!x.amount)s.loans.splice(s.loans.indexOf(x),1);return}
+ if(op===14){ensure(p.v>0&&p.v<=x.amount,'Condonación fuera del saldo.');x.amount=round2(x.amount-p.v);cost(0);vintageMove(x.folio,"loss",p.v);s.expense+=p.v;release(x);if(!x.amount)s.loans.splice(s.loans.indexOf(x),1);return}
  const recovery=op===18?0:Math.min(x.amount,p.v);
  if(op===15||op===16){
   ensure(recovery>0&&recovery<=x.pledge,'El bien debe tener un avalúo admisible.');
   hub().goods.push({id:idNext(),type:p.good,value:recovery,folio:x.folio,t:s.t,cost:0});
  }else s.cash+=recovery;
  const left=round2(x.amount-recovery);
- s.expense+=left-x.provision;
+ vintageMove(x.folio,"loss",left);s.expense+=left-x.provision;
  if(left&&op!==17)s.desk.losses.unshift({folio:x.folio,name:x.name,balance:left});
  s.loans.splice(s.loans.indexOf(x),1);
 }

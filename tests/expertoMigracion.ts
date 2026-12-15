@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { game } from './expertoVM.ts';
+import { readFileSync } from 'node:fs';
+const html = readFileSync(process.argv[2], 'utf8');
+const old=game(null,html);
+old.run("s.fee=51;s.dr[0]=2.1;s.desk.seed=33;walk(61);ensure(valid(s)&&reconciled(),'Origen inválido')");
+const legacy=old.snapshot();
+const source=readFileSync('banca-del-valle/index.html','utf8');
+const next=game(legacy,source);
+assert.deepEqual(JSON.parse(next.snapshot()),JSON.parse(legacy));
+next.run("startExpert();ensure(valid(s)&&reconciled(),'Activación inválida')");
+const saved=next.snapshot(),restored=game(saved,source);
+assert.deepEqual(JSON.parse(restored.snapshot()),JSON.parse(saved));
+const state=JSON.parse(saved);
+delete state.valle.expert;
+assert.deepEqual(state,JSON.parse(legacy));
+console.log('Conservación íntegra del estado previo y restauración', {mes:state.t,caja:state.cash,diario:state.book.seq,tarifa:state.fee,tasa:state.dr[0],historial:state.history.length});

@@ -177,7 +177,7 @@ function archive(type,id,data){
  if(typeof indexedDB==='undefined'||!hub())return;
  const prefix=hub().origin??=(globalThis.crypto?.randomUUID?.()||String(Date.now()));
  if(!vaultDB)vaultDB=new Promise((resolve,reject)=>{
-  const r=indexedDB.open(onPages?'valle-archivo':'valle-archivo-laboratorio',1);
+  const r=indexedDB.open('valle-archivo-experto',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('records');
   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
  });
@@ -311,6 +311,7 @@ function clockStep(days){
  while(days>0&&!s.ended){
   const step=h.flags.length?1:Math.min(days,monthDays()+1-s.day);
   walk(step);days-=step;
+  if(expert()?.stop||expert()?.error){reason=expert().stop||expert().error;break}
   if(h.unsettled){reason='Pagá las obligaciones vencidas en Control de operaciones.';break}
   if(h.flags.length&&(reason=clockSignal(from)))break;
  }

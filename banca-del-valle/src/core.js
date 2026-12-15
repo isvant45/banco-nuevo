@@ -36,9 +36,8 @@ const issuers = ['Banco Ceiba', 'Banco Litoral', 'Banco Prisma', 'Banco Norte', 
 const codes = ['CEIB', 'LITO', 'PRIS', 'NORT', 'ATLA', 'CUMB', 'CAFE', 'SOLR', 'MAYA', 'TRIO'];
 issuers.push(...["Banco Horizonte", "Banco Andes", "Banco Capital", "Banco Faro", "Banco Pac\u00edfico", "Banco Delta", "Banco Verde", "Banco Uni\u00f3n", "Financiera Impulso", "Financiera Nexo", "Financiera Ra\u00edces", "Financiera Progreso", "Financiera Solidez", "Financiera Avanza", "Financiera Nova", "Financiera Camino", "Financiera Puente", "Financiera Caribe", "Financiera Horizonte", "Financiera Integral", "Cementos Sierra", "Agro Palma", "Puertos del Sur", "Telecom Valle", "Salud Vital", "Supermercados Lima", "Hoteles Coral", "Aerol\u00ednea Brisa", "Ingenio Real", "Acero Centro", "Agua Clara", "Farmacias Alba", "Minerales Oro", "Seguros Fortaleza", "Frutas Tropicales", "Red Digital", "Gas del Norte", "Naviera Azul", "Motores Sierra", "Papel Centro", "Electro Hogar", "Turismo Bah\u00eda", "Rutas Express", "Alimentos Monte", "Cacao Real", "Maderas R\u00edo"]);codes.push(...["HORI", "ANDE", "CAPI", "FARO", "PACI", "DELT", "VERD", "UNIO", "IMPU", "NEXO", "RAIC", "PROG", "SOLI", "AVAN", "NOVA", "CAMI", "PUEN", "CARI", "FHOR", "INTE", "CEME", "PALM", "PUER", "TELE", "VITA", "LIMA", "CORA", "BRIS", "INGE", "ACER", "AGUA", "ALBA", "MINO", "SEGU", "FRUT", "REDD", "GASN", "NAVI", "MOTO", "PAPE", "ELEC", "BAHI", "RUTA", "ALIM", "CACA", "MADE"]);
 const names = ['Ana Mejía', 'Logística Cortés', 'Daniel Reyes', 'Sofía Cruz', 'Grupo Laurel', 'Marcos López', 'Taller Rivera', 'Elena Flores', 'Comercial Roble', 'Luis Santos', 'Marta Paz', 'Óscar Ríos', 'Alimentos Bosque', 'María García', 'Jorge Díaz', 'Julia Ochoa'];
-// Pages mantiene el almacenamiento histórico. La copia portátil sigue aislada.
-const onPages=globalThis.location?.hostname==='isvant45.github.io'&&/^\/banco-nuevo(?:\/|$)/.test(globalThis.location.pathname);
-const key=onPages?'valle-gestion-4':'valle-facultades-local-v1';
+// Perfil independiente para la entrega local.
+const key='valle-experto-v1';
 let page = 0,
   period = 12,
   series = 0,
@@ -125,6 +124,7 @@ function ratePanel(k){
 function saveRates(k){
  let previous=s[k];
  s[k]=previous.map((_,i)=>value(k[0]+i));
+ if(k==='dr'&&expert())expert().rateActor='Dirección';
  s.gaps[k]=spreadRates(k).map((gap,i)=>s.track[k]&&previous[i]===s[k][i]?s.gaps[k][i]:gap);
 }
 
@@ -162,7 +162,8 @@ function capacity(x,d=dossier(x)){
  let first=x.amount*(1/x.term+x.rate/1200),total=d.due+first;
  return {first,dti:100*total/d.income,left:d.income-total-d.expenses};
 }
-function riskOf(x){
+function riskOf(x,scenario=conditions()){
+ if(x.vintage)return x.vintage.pd/12*(scenario.sector===x.vintage.sector&&scenario.sector!==undefined?5:1);
  if(x.type===5)return .001;
  if(x.scale===100)return clamp(.008*Math.exp((88-x.score)/15),.001,.99)/12;
  let c=x.folio?capacity(x):null;
@@ -834,7 +835,7 @@ function reason(x){
 }
 function autoReview(x){
  if(x.type===5)return educationReview(x);
- if(rejectMatch(x))return;
+ if(expert()?.freeze>=dayNo()||rejectMatch(x))return;
  let i=s.agents.findIndex(a=>a.on&&!issues(x,a).length);
  if(i<0)return;
  approve(x,officers[i]);log(officers[i]+' aprobó el expediente '+x.folio+' por '+native(x.amount));
@@ -1059,6 +1060,7 @@ function careerClose(){
   if(s.strikes)reasons.push('incumplimiento regulatorio');
   if(losses)reasons.push('pérdidas trimestrales');
   if(s.trust<40)reasons.push('confianza inferior a 40');
+  if(expert()&&quality()<expertCharter().service)reasons.push('servicio '+pct(quality())+' inferior a '+expertCharter().service);
   c.warnings=reasons.length?c.warnings+1:0;
   c.last=date(s.t-1)+' · '+(reasons.length?reasons.join(', '):'Evaluación favorable');
   if(distressed||c.warnings>=3){
@@ -1080,9 +1082,9 @@ function careerPage(){
  return group([card('Trayectoria de '+esc(s.ceo),line('Entidad',esc(s.name))+line('Puesto',s.ended?'Mandato terminado':esc(c.role))+line('Meses en la entidad',s.t-c.start)+line('Experiencia total',Math.floor(s.t/12)+' años y '+s.t%12+' meses')+line('Salario mensual',cash(s.salary))+line('Reputación personal',s.rep+'/100')+line('Patrimonio personal',money(s.personal+equityValue()))),
  card('Evaluación de la junta',line('Advertencias consecutivas',c.warnings+' / 3')+empty(esc(c.last))+empty('Cada trimestre, las pérdidas, los incumplimientos o la confianza inferior a 40 generan una advertencia. Un trimestre favorable reinicia el conteo. Tres advertencias seguidas o tres inspecciones fallidas implican destitución. Con capital agotado, la junta actúa de inmediato.'))])+
  card('Ofertas de trabajo',empty('Nueva ronda cada seis meses. La reputación y las relaciones influyen en el salario. Al cambiar de entidad conservás tu trayectoria, tu dinero y tu reputación. Cada entidad tiene su propio balance simulado.')+
- group(c.offers.map((o,i)=>'<section class="tile">'+pill(jobType(o.id))+'<h3>'+bankList[o.id]+'</h3>'+line('Cargo',o.role)+line('Salario mensual',cash(o.salary))+line('Bono sobre utilidad',pct(o.bonus))+line('Capital inicial',money(o.size))+line('Vigente hasta',date(o.until-1))+'<div class="row">'+btn('Ver propuesta','jobPreview('+i+')','primary')+(s.ended?'':btn('Rechazar','passJob('+i+')'))+'</div></section>'),'calls')+
+ group(c.offers.map((o,i)=>'<section class="tile">'+pill(jobType(o.id))+'<h3>'+bankList[o.id]+'</h3>'+line('Cargo',o.role)+(expert()?line('Límite garantizado / capital',pct(expertCharter(o.id).limit*100)):'')+line('Salario mensual',cash(o.salary))+line('Bono sobre utilidad',pct(o.bonus))+line('Capital inicial',money(o.size))+line('Vigente hasta',date(o.until-1))+'<div class="row">'+btn('Ver propuesta','jobPreview('+i+')','primary')+(s.ended?'':btn('Rechazar','passJob('+i+')'))+'</div></section>'),'calls')+
  (c.offers.length?'':empty('Próximas ofertas en '+date(c.next)+'.')),'section')+
- card('Mandatos anteriores',c.past.length?table(['Entidad','Cargo','Inicio','Salida','Capital final','Motivo'],c.past.map(x=>[esc(x.name),esc(x.role),date(x.start),date(x.end),money(x.cap),x.fired?'Destitución':'Cambio voluntario'])):empty('Estás en tu primer mandato.'))+
+ card('Mandatos anteriores',c.past.length?table(['Entidad','Cargo','Inicio','Salida','Capital final','Motivo'],c.past.map(x=>[esc(x.name),esc(x.role),date(x.start),date(x.end),money(x.cap),(x.fired?'Destitución':'Cambio voluntario')+' · '+esc(x.evidence||'')])):empty('Estás en tu primer mandato.'))+
  empty('Se conservan los últimos 20 años de informes, 5 años de licitaciones y 500 registros por historial de crédito. La carrera no tiene fecha de finalización.');
 }
 function passJob(i){s.career.offers.splice(i,1);render()}
@@ -1097,7 +1099,7 @@ function takeJob(i){
  const old=s,c=old.career,o=c.offers[i];
  if(!o||integrated(o.id)||isEmployer(o.id)||o.until<=s.t)return;
  const wealth=old.personal+equityValue(),endCap=capital();
- const past=[{name:old.name,role:c.role,start:c.start,end:old.t,cap:endCap,fired:!!old.ended},...c.past].slice(0,100);
+ const past=[{name:old.name,role:c.role,start:c.start,end:old.t,cap:endCap,fired:!!old.ended,evidence:c.last,score:old.valle?.expert?.history[0]?.score},...c.past].slice(0,100);
  s=initial();
  Object.assign(s,{name:bankList[o.id],ceo:old.ceo,rep:old.rep,personal:wealth,ownership:0,salary:o.salary,bonus:o.bonus,t:old.t,day:old.day,base:old.base,goal:old.goal,offer:o.id===0?1:0,
  career:{employer:o.id,role:o.role,start:old.t,warnings:0,last:'Nuevo mandato.',offers:[],past,next:old.t+6,ten:c.ten}});
@@ -1113,6 +1115,7 @@ function takeJob(i){
  s.network.rapport=[...old.network.rapport];
  for(let j=0;j<6;j++)s.pending.push(request(j%5));
  channel=ROOM;cardPage=contestTab=0;
+ if(old.valle?.expert)startExpert();
  log('Inicio de mandato · '+o.role+' de '+s.name);
  $('box').close();openPage(0);notify('Asumiste la dirección de '+s.name);
 }
@@ -1310,6 +1313,7 @@ function spend(v) {
   s.expense += v;
 }
 function approve(x,by='Dirección') {
+  guardCredit();
   assertCoreLimit(x.amount);
   ensure(s.pending.includes(x),'Esta solicitud ya se procesó.');
   if(x.type===5){
@@ -1324,7 +1328,7 @@ function approve(x,by='Dirección') {
   ensure(capital() >= simReg().solvency/100 * (credit() + x.amount + stocks() * 1.5), 'El crédito excede el límite de solvencia.');
   pay(x.amount);
   if(x.type===5){s.edu.fund-=x.amount;s.edu.grants+=x.amount;delete x.waiting;studyRecord(x,'Aprobado');}
-  s.audit.unshift({...x,by});
+  recordVintage(x,null,x.client?holder(x.client):null);s.audit.unshift({...x,by});
   s.loans.push({
     ...x
   });
@@ -1362,6 +1366,7 @@ function closePeriod() {
   interest+=monthlyCards.interest;
   s.cash+=fees+monthlyCards.interest;
   for (let x of s.loans) {
+    if(x.dueDay)continue;
     if(x.managed){
       if(x.policy){
        const revenue=round2(x.policy.monthly*.1);
@@ -1375,13 +1380,13 @@ function closePeriod() {
     if (!x.seed && randomValley() < risk) {
       let write = x.amount * (x.type === 2 ? .2 : x.type === 1 ? .35 : .68);
       s.cash += x.amount - write;
-      loss += write;
+      vintageMove(x.folio,"loss",write);loss += write;
       x.amount = 0;
       continue;
     }
     let fee = x.amount * x.rate / 1200,
       principal = x.amount / x.term;
-    interest += fee;
+    vintageMove(x.folio,"interest",fee);interest += fee;
     s.cash += fee + principal;
     x.amount -= principal;
     x.term--;
@@ -1395,6 +1400,7 @@ function closePeriod() {
   }
   s.bonds = s.bonds.filter(x => x.term > 0);
   for (let x of s.debts) {
+    if(x.dueDay)continue;
     let cost = x.rate * x.amount / 1200;
     paid += cost;
     s.cash -= cost;
@@ -1409,7 +1415,7 @@ function closePeriod() {
   s.cash += Math.max(0, opening) * Math.max(0, s.base - 1) / 1200;
   let old = s.base;
   s.base = clamp(old + scenario.rate + [-.5, -.25, 0, .25, .5][Math.floor(rand(0, 5))], 2, 12);
-  let shock = rand(-.017, .017);
+  let shock = rand(-.017, .017)*(expert()?.hard?1.4:1);
   trackRates();reviewRates();
 
 
@@ -1419,7 +1425,10 @@ function closePeriod() {
     let cost = d * s.dr[i] / 1200;
     paid += cost;
     s.cash -= cost;
-    let delta = d * clamp(growth + (s.dr[i] - old + [4, 2, .5][i]) * .014, -.15, .12);
+    const e=expert(),lag=e?(e.lag??=[]):null;
+    const signal=e?(lag[i]??0):(s.dr[i] - old + [4, 2, .5][i]) * .014;
+    if(e)lag[i]=demandSignal(i);
+    let delta = d * clamp(growth + signal, -.15, .12);
     let target = s.clients * [1500, 2200, 1300][i];
     delta += (target - d) * .06 - d*scenario.run;
     s.cash += delta;
@@ -1520,7 +1529,7 @@ function closePeriod() {
     s.goal = true;
     log('Objetivo alcanzado en el mes ' + s.t + '.');
   }
-  archiveClose();careerClose();post("Apertura "+date(s.t));
+  archiveClose();careerClose();expertMonth();post("Apertura "+date(s.t));
 }
 const btn = (label, action, style = '', disabled = false) => '<button class="' + style + '" onclick="' + action + '" ' + (disabled ? 'disabled' : '') + '>' + label + '</button>';
 const link = (label, n) => btn(label, 'openPage(' + n + ')', 'quiet');
@@ -1941,6 +1950,7 @@ function act(kind, i = 0) {
           return;
         }
       case 'repay':
+        ensure(!s.debts[i].qty,'El pagaré se paga en USD al vencimiento.');
         pay(s.debts[i].amount);
         s.debts.splice(i, 1);
         message = 'Principal amortizado.';
@@ -2107,7 +2117,7 @@ function valid(o) {
  try{return checkSave(o)}catch{return false}
 }
 function checkSave(o) {
-  if (!o || !validRelations(o) || !validValley(o) || !validDesk(o) || !validRetail(o) || !validCareer(o) || !validCards(o.plastic) || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
+  if (!o || !validExpert(o) || !validRelations(o) || !validValley(o) || !validDesk(o) || !validRetail(o) || !validCareer(o) || !validCards(o.plastic) || !validNetwork(o.network) || !Array.isArray(o.pending) || !Array.isArray(o.loans) || !Array.isArray(o.debts) || !Array.isArray(o.bonds)) return false;
   if (![...o.pending, ...o.loans, ...o.debts, ...o.bonds].every(x => x && typeof x.name === 'string' && Number.isInteger(x.term) && x.term > 0 && x.amount > 0)) return false;
   if (!Number.isInteger(o.offer) || o.offer < 0 || o.offer >= ROOM || !Number.isInteger(o.level) || o.level < 1 || o.level > 5) return false;
   if (![...o.pending, ...o.loans].every(x => Number.isInteger(x.type) && x.type >= 0 && x.type <= 5)) return false;
@@ -2276,11 +2286,13 @@ function installment(x){
  return {interest,principal};
 }
 function originate(name,amount,rate,term,grace,pledge,variable,score,internal=false,internalScore=false){
+ guardCredit();
  assertCoreLimit(amount);
  ensure(name.trim()&&amount>0&&grace<term&&(internalScore?score>=0&&score<=100:score>=500),'Revisá titular, plazo, gracia y puntaje mínimo de 500.');
  ensure((internal||s.cash-amount>=totalDeposits()*simReg().reserve/100)&&capital()>=(credit()+amount+stocks()*1.5)*simReg().solvency/100,'Liquidez o solvencia insuficiente.');
  const x={name,amount,original:amount,term,grace,rate,score,pledge,variable,spread:rate-s.base,
   type:0,scale:internalScore?100:850,folio:++s.serial,managed:true,arrears:0,provision:0,duration:term,asOf:s.t,initialRate:rate};
+ if(!internalScore)recordVintage(x);
  if(!internal)pay(amount);s.loans.push(x);s.audit.unshift({...x,by:'Mesa de crédito'});
  return x;
 }
@@ -2302,6 +2314,7 @@ function serviceLoan(x){
    const claim=Math.min(x.policy?.coverage||0,round2(x.amount-recovery));
    s.desk.cover+=claim;s.cash+=claim;
    const balance=round2(x.amount-recovery-claim);
+   vintageMove(x.folio,"loss",balance);
    if(balance)s.desk.losses.unshift({name:x.name,folio:x.folio,balance});
    x.amount=0;x.provision=0;
    return {interest:0,loss:balance-prior};
@@ -2315,7 +2328,7 @@ function serviceLoan(x){
   x.paid.push({t:s.t,principal,interest,fee,tax,insurance,amount:round2(x.amount-principal)});
   holder(x.client).profit+=interest+fee;
  }
- s.cash+=interest+principal;x.amount=round2(x.amount-principal);x.term--;
+ vintageMove(x.folio,"interest",interest);s.cash+=interest+principal;x.amount=round2(x.amount-principal);x.term--;
  if(x.grace)x.grace--;
  return {interest:interest+accrued+fee,loss:0};
 }
@@ -2339,7 +2352,7 @@ function modifyLoan(id,mode,v){
 function recover(id,v){
  const x=s.desk.losses.find(l=>l.folio===id);
  ensure(x&&v>0&&v<=x.balance,'Importe fuera del saldo castigado.');
- x.balance=round2(x.balance-v);s.extra+=v;s.cash+=v;
+ vintageMove(id,"recovered",v);x.balance=round2(x.balance-v);s.extra+=v;s.cash+=v;
 }
 const scenarios=[
  {name:'Normal',growth:0,risk:1,rate:0,fx:1,run:0},
@@ -2347,12 +2360,14 @@ const scenarios=[
  {name:'Inflación alta',growth:-.01,risk:1.4,rate:.5,fx:1.02,run:0},
  {name:'Corrida bancaria',growth:-.05,risk:1.8,rate:.25,fx:1,run:.15},
  {name:'Crisis cambiaria',growth:-.02,risk:1.6,rate:.25,fx:1.08,run:0},
- {name:'Expansión',growth:.035,risk:.75,rate:0,fx:1,run:0}
+ {name:'Expansión',growth:.035,risk:.75,rate:0,fx:1,run:0},
+ {name:'Deterioro sectorial · sector 0',sector:0,growth:-.01,risk:1.1,rate:0,fx:1,run:0},
+ {name:'Alza de tasas y fuga de depósitos',growth:-.02,risk:1.4,rate:1.5,fx:1,run:.10}
 ];
 function conditions(){return scenarios[s.desk.months?s.desk.scenario:0]}
 function stress(i){
- const c=scenarios[i],out=sum(s.dep)*c.run,loss=sum(s.loans.filter(x=>!x.seed).map(x=>x.amount*Math.min(1,riskOf(x)*c.risk)*.68));
- return {out,loss,cash:s.cash-out,capital:capital()-loss+foreign()*(c.fx-1)};
+ const c=scenarios[i],out=sum(s.dep)*c.run,loss=sum(s.loans.filter(x=>!x.seed).map(x=>x.amount*Math.min(1,riskOf(x,c)*c.risk)*.68));
+ return {out,loss,cash:liquidityPlan().end30-out,capital:capital()-loss+foreign()*(c.fx-1)};
 }
 function ratioText(a,b){return b>0?pct(100*a/b):'Sin base'}
 function risks(){
@@ -2363,7 +2378,7 @@ function risks(){
  (r?line('Margen financiero',cash(r.interest-r.paid))+line('ROA anualizado',ratioText(r.net*12,avg(1)))+
  line('ROE anualizado',ratioText(r.net*12,avg(0)))+line('Eficiencia operativa',ratioText(r.operating,r.interest-r.paid+r.fees+r.other)):'')+
  empty('Rendimientos del último mes sobre saldos medios de apertura y cierre. Las estimaciones de estrés no modifican la partida.'))+
- card('Prueba de estrés · un mes',table(['Escenario','Retiros','Pérdida esperada','Caja tras retiros','Capital proyectado'],scenarios.map((c,i)=>{
+ card('Prueba de estrés · un mes',table(['Escenario','Retiros','Pérdida esperada','Caja día 30 tras retiros','Capital proyectado'],scenarios.map((c,i)=>{
   const v=stress(i);return [c.name,cash(v.out),cash(v.loss),cash(v.cash),cash(v.capital)];
  }))+empty('Pérdida estimada sobre créditos individuales con severidad del 68 %. El escenario activo modifica tasas, demanda, riesgo y divisas en los próximos cierres. La corrida retira el 15 % de depósitos agregados por mes.')+
  line('En curso',conditions().name+' · '+s.desk.months+' meses restantes')+
@@ -2445,18 +2460,24 @@ function randomValley(){
  if(!s?.desk||s.desk.seed===undefined)return Math.random();
  return (s.desk.seed=(Math.imul(s.desk.seed,1664525)+1013904223)>>>0)/4294967296;
 }
+function walkDay(){
+ moveMarket();advanceAux(dayNo());post('Movimiento de mercado');
+ if(expert())settleExpert(dayNo()+1);
+ s.day++;
+ if(s.day>monthDays()){
+  if(expert())expert().processing='Cierre '+date(s.t);
+  s.day=monthDays();closeMonth();
+  if(expert())expert().processing='';
+ }else if(s.day%7===1){const x=request((s.t+s.day)%5);s.pending.push(x);autoReview(x);post('Comité semanal')}
+}
 function walk(days){
  checkWriter();
  if(s.ended||days<=0)return;
  s.desk.seed??=s.desk.marketSeed??Math.floor(Math.random()*4294967296);
+ if(expert())return walkExpert(days);
  return rollbackScope(()=>{
   if(hub().unsettled&&hub().coreDesk?.enabled.includes(1))runCoreRole(1,dayNo(),2);
-  while(days-->0&&!s.ended&&!hub().unsettled){
-   moveMarket();advanceAux(dayNo());post('Movimiento de mercado');
-   s.day++;
-   if(s.day>monthDays()){s.day=monthDays();closeMonth()}
-   else if(s.day%7===1){const x=request((s.t+s.day)%5);s.pending.push(x);autoReview(x);post('Comité semanal')}
-  }
+  while(days-->0&&!s.ended&&!hub().unsettled)walkDay();
  });
 }
 function pauseClock(){

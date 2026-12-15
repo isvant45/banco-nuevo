@@ -363,6 +363,33 @@ def verify(pw, url):
     del after["state"]["valle"]["origin"], source["state"]["valle"]["origin"]
     assert after==source
     print("Restauración íntegra con archivo y orden pendiente",after["state"]["book"]["seq"])
+    go(45)
+    click("Caso de L 8 millones")
+    assert p.evaluate("expert()&&liquidityPlan().gap===5&&valid(s)")
+    for width in (1280,390):
+        p.set_viewport_size({"width":width,"height":860})
+        for label in ("Caja y folios","Crédito y precios","Junta y carrera","Comité ALCO"):
+            click(label)
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(width,label)
+    submit("Autorizar")
+    assert p.evaluate("pendingALCO().length===1&&s.cash===8000000")
+    p.reload()
+    go(45)
+    p.select_option("#time","0")
+    click("Avanzar")
+    assert p.evaluate("s.cash===8000000")
+    click("Avanzar")
+    assert p.evaluate("s.cash===13880000&&reconciled()")
+    click("Caja y folios")
+    p.select_option("#alc_currency","1")
+    assert p.evaluate("alcView.currency===1")
+    click("Comité ALCO")
+    submit("Mandato y pausas",{"mode":2,"limit":1000})
+    assert p.evaluate("expert().limit===1000&&valid(s)")
+    click("Caso con deuda a 12 meses")
+    assert p.evaluate("!liquidityPlan().gap")
+    assert not errors, errors
+    print("Experto · 4 pestañas, firma, guardado, liquidación T+2, USD, mandato y vencimiento a 12 meses")
     print("OK")
     b.close()
 

@@ -72,9 +72,9 @@ function treasuryPage(){
    const v=paperValue(x,x.due)/m.spot*(x.borrow?-1:1);
    if(v>0)plus+=v;else minus-=v;
   }
+  for(const x of s.debts)if((x.currency||0)===i&&inBucket(maturity(x)-dayNo()))minus+=x.qty?x.qty+x.interest:x.amount;
   if(!i){
-   for(const x of s.debts)if(inBucket(30*x.term))minus+=x.amount;
-   for(const x of s.bonds)if(inBucket(30*x.term))plus+=x.amount;
+   for(const x of s.bonds)if(!x.sale&&inBucket(maturity(x)-dayNo()))plus+=x.amount;
    for(const x of hub().terms)if(inBucket(x.until-dayNo()))minus+=bankAccount(x.account).balance+x.interest;
   }
   if(!i||plus||minus)ladder.push([m.code,limit===Infinity?'Más de 5 años':limit+' días',num(plus,2),num(minus,2),num(plus-minus,2),num(plus*.9-minus*1.2,2)]);
@@ -83,7 +83,7 @@ function treasuryPage(){
  rowsOf('Operación|Emisor|Moneda|Nominal|Cupón|Mercado|Vence|Duración años|Convexidad|Valor|Variación|Acción',h.instruments,x=>{
  const n=(x.due-dayNo())/360,y=yieldAt(x.kind,x.days)/100,d=n/(1+y*n);
  return [deals[x.kind],['Banco central','Tesoro',...bankList][x.issuer],currencyList()[x.currency],num(x.face,2),pct(x.rate),pct(y*100),when(x.due),num(d,3),num(2*d*d,3),L(x.value),L(x.value-x.principal),command('Liquidar','exitPaper',x.id)]
- }))+panel('Escalera de vencimientos · nominales',table(['Moneda','Hasta','Entradas','Salidas','Brecha','Estrés −10 % / +20 %'],ladder));
+ }))+panel('Escalera de vencimientos · nominales',link('Comité ALCO',45)+table(['Moneda','Hasta','Entradas','Salidas','Brecha','Estrés −10 % / +20 %'],ladder));
 }
 function spotTrade(p){
  const m=hub().money[p.currency];ensure(p.currency&&p.qty>0,'Elegí divisa y monto.');

@@ -153,6 +153,7 @@ function emergencyDraw(v,term,authority){
  ensure(authority==='Dirección','Falta autorización de Dirección.');
  assertCoreLimit(v);
  const free=freeSecurity(term);
+ if(expert())ensure(v<=lineRoom(term),'Excede el mandato de fondeo');
  const collateral=Math.ceil(v*100/.75)/100;
  ensure(v>0&&v<=Math.max(0,capital()*.25-totalOf(s.debts,x=>x.emergency?x.amount:0)),'Excede el cupo de contingencia.');
  ensure(collateral<=free,'Garantía insuficiente tras el recorte del 25 %.');
@@ -199,7 +200,7 @@ function payFromAccount(x,a){
  checkBalance(a,-due);post('Antes de cuota');
  transactionLine(a,-due,'Cuota de préstamo #'+x.folio);
  x.amount=round2(x.amount-v.principal);x.term--;if(x.grace)x.grace--;
- x.serviced=s.t;x.paid.push({...v,amount:x.amount,t:s.t,account:a.id});
+ vintageMove(x.folio,'interest',v.interest);x.serviced=s.t;x.paid.push({...v,amount:x.amount,t:s.t,account:a.id});
  s.extra+=v.interest+v.fee;
  const h=hub();h.tax=round2(h.tax+v.tax);h.loanPremium=round2((h.loanPremium||0)+v.insurance);
  h.collectedInterest=(h.collectedInterest||0)+v.interest;h.collectedFees=(h.collectedFees||0)+v.fee;
@@ -264,7 +265,7 @@ function collateralValue(x){
 }
 function freeSecurity(term){
  const collateral=totalOf(s.debts,x=>x.collateral||0)+totalOf(hub().instruments.filter(x=>x.kind===18),x=>x.collateral||0);
- const eligible=totalOf(s.bonds.filter(b=>b.term>=term&&['Tesoro','Estado'].includes(b.name)),x=>x.amount);
+ const eligible=totalOf(s.bonds.filter(b=>!b.sale&&b.term>=term&&['Tesoro','Estado'].includes(b.name)),x=>x.amount);
  return Math.max(0,hub().cb+eligible-collateral);
 }
 function verifyTeller(actor){
