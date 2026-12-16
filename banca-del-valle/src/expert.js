@@ -90,6 +90,14 @@ function liquidityPlan(currency=0,profile=0,entity=0){
     x.amount=round2(x.amount-q.principal+(q.accrued||0));x.term--;if(x.grace)x.grace--;
    }
   }
+  for(const q of h.quotes||[]){
+   if(q.status==='Compromiso vigente'&&q.until>=now)add(q.until,-q.amount*p.use,'Carta #'+q.id,'Utilización contingente',1);
+   if(q.status==='Aceptada'&&q.until>=now){
+    if([0,1,5,9].includes(q.kind))add(q.due,q.amount,'Fondeo #'+q.id,'Sujeto a liquidación');
+    if(q.kind===6||q.kind===4)add(q.due,-q.amount*q.price,'Compra #'+q.id);
+    if(q.kind===2){add(q.due,-q.price*q.amount,'Cambio #'+q.id);add(q.due,q.amount,'Cambio #'+q.id,'',1)}
+   }
+  }
   for(const o of pendingALCO()){
    if(o.kind==='fx'){
     if(s.fx>o.cap||s.cash<o.price){notes.add(o.ref+' · falta caja o precio fuera del límite');continue}
@@ -127,7 +135,7 @@ function expertCase(late=false){
 }
 function expertCharter(id=s.career.employer){
  const kind=jobType(id);
- return {kind,limit:({Banco:.25,Financiera:.2,Cooperativa:.15})[kind],service:kind==='Cooperativa'?56:kind==='Banco'?48:45};
+ return {kind,limit:({Banco:.25,Financiera:.2,Cooperativa:.15,Microfinanciera:.12})[kind],service:kind==='Cooperativa'?56:kind==='Banco'?48:45};
 }
 function lineRoom(term=3){
  const share=expertCharter().limit*(expert()?.hard?.8:1);
@@ -307,6 +315,12 @@ function expertMonth(){
   else if(o.actor==='CFO')delegated-=cost;
   else player-=cost;
  }
+ for(const q of hub().quotes||[])if(q.status==='Liquidada'&&q.settledDay&&[0,1,9].includes(q.kind)){
+  const age=s.t-1-q.fundedMonth;
+  if(age<0||age>=q.days)continue;
+  const interest=q.amount*q.rate/1200;
+  if(age)carry-=interest;else if(q.actor==='CFO')delegated-=interest;else player-=interest;
+ }
  e.quarter.push({base,market,player,delegated,carry,net:r.net});
  e.market=rivalRate();e.priorNet=r.net;e.anchor=s.dr.slice();delete e.rateActor;
  if(s.t%3===0){
@@ -325,7 +339,8 @@ function preflight(){
  const plan=liquidityPlan(),usd=s.debts.some(x=>x.qty)||hub().terms.some(x=>bankAccount(x.account).conditions?.currency===1)?liquidityPlan(1):null;
  const critical=plan.gap&&plan.gap<=7?now+plan.gap:0;
  const fxGap=usd?.gap&&usd.gap<=7?now+usd.gap:0;
- const reason=fxGap?'Faltante USD '+when(fxGap):critical?'Faltante '+when(critical):weekly?'Comité semanal '+when(now):'';
+ const commitment=(hub().quotes||[]).find(q=>['Aceptada','Compromiso vigente'].includes(q.status)&&q.until>=now&&Math.max(now,q.status==='Aceptada'?q.due:q.until)<=now+1);
+ const reason=commitment?'Liquidación #'+commitment.id:fxGap?'Faltante USD '+when(fxGap):critical?'Faltante '+when(critical):weekly?'Comité semanal '+when(now):'';
  if(reason&&e.weeks[0]?.reason!==reason){
   e.weeks.unshift({reason,now,min:plan.min30,actions:optionsALCO().map(x=>x.title)});
   e.weeks.length=Math.min(26,e.weeks.length);
@@ -339,7 +354,7 @@ function preflight(){
   if(hub().coreDesk?.enabled.includes(2))runCoreRole(2,now,1);
   post('Conciliación COO');ensure(reconciled(),'COO · revisar diario');
  }
- e.stop=e.pause&&reason&&(critical||fxGap||e.pause===2)&&e.ack!==reason?reason:'';
+ e.stop=e.pause&&reason&&(critical||fxGap||commitment||e.pause===2)&&e.ack!==reason?reason:'';
  return !e.stop;
 }
 let lastAdvance=0;

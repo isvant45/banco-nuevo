@@ -73,6 +73,7 @@ function submitLoan(id,p){
 function checkDisbursement(q){
  guardCredit();
  verifyMandate(q);
+ if(q.flowReview)ensure(q.amount<=creditCeiling(holder(q.client),q.flowReview).max,'Cambió el límite de riesgo');
  assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
@@ -108,7 +109,7 @@ function decideLoan(q,yes){
   q.order=order.id;creditTrace(q,'Enviado a Operaciones · '+order.reference,'Operaciones');
  }
  if(q.offer?.processing)spend(q.offer.processing);
- Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,applicationOrder:['seguro','impuesto','comisión','intereses','principal'],paymentVersion:1,officer:q.level,site:c.city,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
+ Object.assign(x,{executionMonth:q.executionMonth||6,recoveryPct:q.recoveryPct??70,senior:q.senior||0,legalCost:q.legalCost||0,offer:q.offer,applicationOrder:['seguro','impuesto','comisión','intereses','principal'],paymentVersion:1,officer:q.level,site:c.city,clienteId:c.id,client:c.id,kind:q.kind,method:q.method,fullGrace:q.fullGrace,feePct:q.feePct,insurance:q.insurance,taxRate:q.taxRate,currency:q.currency,spot:hub().money[q.currency].spot,paid:[],pricing:{...q,name:catalogues.loans[q.kind],next:s.t+q.delay}});
  recordVintage(x,q,c);Object.assign(s.audit[0],structuredClone(x));q.state='Desembolsada';q.folio=x.folio;creditTrace(q,'Liquidada · CR-'+x.folio,'Operaciones');
  const fee=round2(q.amount*q.upfront/100);collect(fee);c.profit+=fee;
 }

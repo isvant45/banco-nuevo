@@ -178,7 +178,7 @@ function contingencyPanel(){
 }
 function mergerPanel(){
  return panel('Balances incorporados al grupo',empty('Las disponibilidades de la adquirida se muestran por separado. Se elimina el valor en bolsa de los títulos propios y se reconoce la participación de terceros.')+
- rowsOf('Entidad|Incorporación|Cartera|Disponibilidades|Depósitos|Deuda|Terceros|Plusvalía',hub().mergers||[],m=>[esc(m.name),when(m.day),L(m.loans),L(m.available),L(m.deposits),L(m.debt),L(m.minority),L(m.goodwill)]));
+ rowsOf('Entidad|Incorporación|Cartera|Disponibilidades|Depósitos|Deuda|Terceros|Plusvalía|Eliminado',hub().mergers||[],m=>[esc(m.name),when(m.day),L(m.loans),L(m.available),L(m.deposits),L(m.debt),L(m.minority),L(m.goodwill),L(m.eliminated||0)]));
 }
 
 function deskLoan(){

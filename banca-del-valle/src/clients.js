@@ -19,9 +19,10 @@ function enroll(p){
  const identity=verifyIdentity({...p,taxNumber});
  const id=idNext(),x={id,taxNumber,identity,reviewRequired:!!p.sensitive,requestedBy:s.ceo,validUntil:dayNo()+365,arrears:0,queries:0,complaints:0,loyalty:65,satisfaction:75,profit:0,age:30,tenure:4,other:0,
   incomeFX:0,liabilities:0,wealth:0,sector:0,dependants:0,digital:50,tolerance:50,segment:2,city:0,job:'Comercio',owner:'Titular',bank:id%24,externalDue:0,history:[],...p};
- hub().people.push(x);s.clients++;return x;
+ x.clienteId=id;hub().people.push(x);s.clients++;return x;
 }
-workflows.person=()=>form('Alta en el registro único',{
+workflows.newOwner=()=>workflows.person(-1);
+workflows.person=from=>form('Alta en el registro único',{
  name:inputText('Nombre o razón social'),taxNumber:inputText('Identificación ficticia · no ingresés datos reales','VAL-'+(hub().serial+1)),country:inputText('País',hub().profile.country),docType:choice('Tipo de documento',['Personal','Empresa','Otro']),sensitive:choice('Alta sensible · requiere segunda firma',yesNo),segment:choice('Segmento',catalogues.segments,2),city:choice('Ciudad',zones),
  sector:choice('Actividad',catalogues.sectors),age:integerField('Edad o años de actividad',32,1,110),job:inputText('Empleador o giro','Comercio'),
  owner:inputText('Representante o beneficiario','Titular'),tenure:integerField('Antigüedad en años',3,0,100),dependants:integerField('Dependientes o empleados',2,0,1e6),
@@ -29,7 +30,7 @@ workflows.person=()=>form('Alta en el registro único',{
  wealth:amountField('Activos HNL',100000),liabilities:amountField('Deuda en otra entidad',5000),externalDue:amountField('Cuota externa HNL',400),
  bank:choice('Entidad externa',bankList.slice(0,24)),arrears:integerField('Atraso externo en días',0,0,1000),
  incomeFX:choice('Moneda de ingreso',hub().money.map(x=>x.code)),digital:integerField('Preferencia digital %',60,0,100),tolerance:integerField('Sensibilidad a tasas %',50,0,100)
-},enroll);
+},p=>{const c=enroll(p);if(from===-1)return ()=>ownerSheet(c.id)});
 function personSummary(id){
  const x=holder(id),firm=x.segment>=10,c=rating(x),a=accountsFor(id);
  return group([card('Ficha #'+x.id,line('Cliente',esc(x.name))+line('Segmento',catalogues.segments[x.segment])+line('Ciudad',zones[x.city])+line('Relación externa',esc(bankList[x.bank]))+
@@ -95,7 +96,7 @@ function reviewRates(){
  for(const p of hub().rates){updateRate(p);setTarget(p)}
  for(const a of s.retail.accounts)if(a.conditions){
   updateRate(a.conditions);
-  if(!a.p.peg)a.current=a.conditions.rate;
+  if(a.p.category!==9)a.current=a.conditions.rate;
  }
  for(const x of s.loans)if(x.pricing){updateRate(x.pricing);x.rate=x.pricing.rate}
 }
@@ -115,10 +116,10 @@ function ratePage(){
  L(balance*(quoteRate(p)-p.rate)/1200*(p.active&&p.target!==4?1:-1)),p.proposed===undefined?rateModes[p.mode]:command('Aplicar '+pct(p.proposed),'approveRate',p.id)]}))+
  panel('Incrementa · topes obligatorios',line('Mercado a plazo',pct(refRate(2)))+line('Básica',pct(marketCap(1)))+line('Élite',pct(marketCap(2)))+link('Productos y tasas',4));
 }
-workflows.openClient=id=>form('Contrato de depósito',{kind:choice('Producto',allDeposits),balance:amountField('Importe inicial',10000,1),minimum:amountField('Saldo mínimo'),top:amountField('Máximo',1e8,1),
+workflows.contractDetails=id=>form('Contrato de depósito',{kind:choice('Producto',allDeposits),balance:amountField('Importe inicial',10000,1),minimum:amountField('Saldo mínimo'),top:amountField('Máximo',1e8,1),
  days:integerField('Plazo personalizado en días',360,1,10000),currency:choice('Moneda',hub().money.map(x=>x.code)),physical:choice('Unidad del importe inicial',['Equivalente en HNL','Efectivo en moneda elegida']),beneficiary:inputText('Beneficiario',holder(id).owner),
  base:choice('Base de días',['360','365']),tax:amountField('Retención %',0,0,100),fee:amountField('Mantenimiento mensual'),withdraw:amountField('Coste por retiro'),free:integerField('Retiros gratis',1,0,1000),
- penalty:amountField('Cancelación anticipada %',1,0,100),renew:choice('Renovación automática',yesNo),...rateFields()},p=>openContract(id,p));
+ penalty:amountField('Cancelación anticipada %',1,0,100),renew:choice('Renovación automática',yesNo),...rateFields()},p=>registerContract(id,p,!!primaryOf(id)));
 function openContract(id,data){
  const c=holder(id),p=initRate({...data,id:idNext(),name:allDeposits[data.kind]});
  checkPerson(c);
@@ -137,7 +138,7 @@ function openContract(id,data){
  const a={tariff,profit:-tariff.acquisition,id:++s.retail.serial,client:id,holder:c.name,conditions:p,balance:0,low:p.balance,prior:p.balance,current:p.rate,age:0,cardId:0,flow:0,last:0,recurring:0,
  p:{name:p.name,open:p.balance,minimum:p.minimum,rate:p.rate,top:peg?marketCap(peg):p.max,step:.25,category:peg?9:term?5:p.kind>=17?1:0}};
  if(peg){a.p.peg=peg;a.current=Math.min(a.current,a.p.top)}
- fundAccount(a,p,m);
+ a.clienteId=id;a.openDay=dayNo();a.certificate=!!term;a.additional=!term&&operating(id).length>0;fundAccount(a,p,m);
  if(term)hub().terms.push({id:idNext(),account:a.id,start:dayNo(),until:workingDay(dayNo()+term),term,interest:0});
  return a;
 }
@@ -167,7 +168,7 @@ function accountOperation(a,op,v){
  ensure(!hub().orders.some(o=>(o.from===a.id||o.to===a.id)&&['Pendiente','En procesamiento','Devolución solicitada'].includes(o.state))&&!hub().merchants.some(m=>m.account===a.id&&m.pending.length),'Hay fondos en compensación.');
  const fee=t?round2(a.balance*p.penalty/100):0;
  pay(a.balance-fee+(a.unpaid||0));s.extra+=fee;
- if(t){s.expense-=t.interest;hub().terms.splice(hub().terms.indexOf(t),1)}
+ archiveAccount(a);if(t){s.expense-=t.interest;hub().terms.splice(hub().terms.indexOf(t),1)}
  s.retail.accounts.splice(s.retail.accounts.indexOf(a),1);
 }
 workflows.controlAccount=id=>{
@@ -177,8 +178,9 @@ workflows.controlAccount=id=>{
  (t?line('Vencimiento',when(t.until))+line('Devengado',L(t.interest))+line('Renovación',yesNo[+!!a.conditions.renew]):'')+
  rowsOf('Fecha|Movimiento|Importe|Saldo|Cambio|Unidades',a.moves||[],x=>[when(x.day),esc(x.label),L(x.v),L(x.total),x.rate?num(x.rate,4):'—',x.currency?esc(x.currency)+' '+num(x.qty,4):'—']));
 };
-function accountPage(){
- return panel('Disponibilidad y depósitos a plazo',link('Registrar cliente y abrir cuenta',29)+command('Tarifas de captación','tariff')+command('Pagar retenciones','chargeTax')+line('Retenciones pendientes',L(hub().tax))+rowsOf('Cuenta|Titular|Producto|Contable|Disponible|Interés|Estado|Gestión',s.retail.accounts,a=>[a.id,esc(a.holder),esc(a.p.name),L(a.balance),L(spendable(a)),pct(a.current),a.blocked?'Bloqueada':a.pledged?'Pignorada':termOf(a)?'A plazo':'Activa',command('Estado y controles','controlAccount',a.id)]));
+function accountPage(){return unifiedAccounts()}
+function controlPanel(){
+ return panel('Disponibilidad y depósitos a plazo',command('Tarifas de captación','tariff')+command('Pagar retenciones','chargeTax')+line('Retenciones pendientes',L(hub().tax))+rowsOf('Cuenta|Titular|Producto|Contable|Disponible|Interés|Estado|Gestión',s.retail.accounts,a=>[a.id,esc(a.holder),esc(a.p.name),L(a.balance),L(spendable(a)),pct(a.current),a.blocked?'Bloqueada':a.pledged?'Pignorada':termOf(a)?'A plazo':'Activa',command('Estado y controles','controlAccount',a.id)]));
 }
 function spendable(a){return termOf(a)||a.pledged?0:availableFunds(a)}
 function peopleMonth(){
@@ -225,6 +227,11 @@ workflows.tariff=()=>form('Producto de captación',{kind:choice('Producto',allDe
 function retailClose(a){
  const p=a.conditions,f=a.tariff||depositDefaults,customer=holder(a.client);
  const avg=a.balanceDays?a.balanceSum/a.balanceDays:a.balance;
+ a.lastAverage=avg;
+ if(a.recurring){
+  const gross=round2(a.recurring*(a.p.category===7?s.fx:1)),net=round2(gross*(a.payroll||a.p.category===7?.15:1));
+  transactionLine(a,net,a.payroll?'Planilla neta':'Aporte mensual');s.cash+=net;
+ }
  const active=(a.moves||[]).some(x=>x.day>dayNo()-monthDays()&&!/Intereses|Mantenimiento/.test(x.label));
  const charge=Math.min(Math.max(0,spendable(a)),p.fee+(!active?f.inactive:0)+(a.low<p.minimum||avg<f.average?f.insufficient:0));
  if(charge){transactionLine(a,-charge,'Mantenimiento');s.extra+=charge}
@@ -240,7 +247,7 @@ function retailClose(a){
   const tax=round2(a.unpaid*p.tax/100);hub().tax+=tax;
   transactionLine(a,a.unpaid-tax,'Intereses netos');a.last=a.unpaid;a.unpaid=0;
  }
- if(a.p.peg)a.current=Math.min(a.p.top,a.low>=a.prior&&a.low>=p.minimum?round2(a.current+a.p.step):p.rate);
+ if(a.p.category===9)a.current=Math.min(a.p.top,a.low>=a.prior&&a.low>=p.minimum?round2(a.current+a.p.step):p.rate);
  a.prior=a.low;a.low=a.balance;a.balanceSum=a.balanceDays=0;
 }
 workflows.chargeTax=()=>confirmValley('Liquidar retenciones fiscales',()=>{pay(hub().tax);hub().tax=0},'Se pagará '+L(hub().tax)+' del pasivo fiscal.');

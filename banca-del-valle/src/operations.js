@@ -206,25 +206,25 @@ function checkCardOperation(x,op,v){
  assertCoreLimit(v);
  const {error}=inspectCredit(x,op,v);ensure(!error,error);
 }
-function creditAction(x,op,v){
+function creditAction(x,op,v,category=0){
  checkCardOperation(x,op,v);
- const p=s.plastic.plans[x.plan];x.authorized??=0;
+ const p=x.contract||s.plastic.plans[x.plan];x.authorized??=0;
  if(op===0)x.blocked=!x.blocked;
  if(op===1){ensure(!x.blocked&&v<=cardCapacity(x),'Sin cupo disponible.');x.authorized=round2(x.authorized+v);x.authorizedUntil=dayNo()+7}
  if(op===2){
   ensure((!x.authorizedUntil||dayNo()<x.authorizedUntil)&&!x.blocked&&v<=x.authorized,'Revisá autorización.');pay(v);x.authorized=round2(x.authorized-v);
-  x.balance=round2(x.balance+v);x.spent=round2(x.spent+v);cardPoints(x,p,v);spend(round2(v*(p.cashback||0)/100)+(p.processing||0));
+  x.balance=round2(x.balance+v);x.spent=round2(x.spent+v);spend(rewardPurchase(x,p,v,category)+(p.processing||0));
  }
  if(op===3){ensure(v<=x.authorized,'Excede lo autorizado.');x.authorized=round2(x.authorized-v)}
  if(op===4||op===5){
   ensure(v<=x.balance,'Importe mayor al saldo.');
-  if(op===5){ensure(v<=x.spent,'Reembolso fuera del ciclo.');x.spent=round2(x.spent-v);const reversed=Math.min(x.points,Math.floor(v/s.fx/p.usd));x.points-=reversed;x.annual=Math.max(0,x.annual-reversed)}
+  if(op===5){ensure(v<=x.spent,'Reembolso fuera del ciclo.');x.spent=round2(x.spent-v);undoReward(x,p,v)}
   x.balance=round2(x.balance-v);s.cash+=v;appliedCardPayment(x,v);
  }
- if(op===6){ensure(v>=round2(x.balance+x.authorized)&&v<=p.max,'Límite fuera del rango.');x.limit=v}
+ if(op===6){if(x.client&&v>x.limit){const c=holder(x.client);checkPerson(c);ensure(v<=3*(c.income-c.expenses-c.externalDue)&&!x.overdue,'Capacidad insuficiente')}ensure(v>=round2(x.balance+x.authorized)&&v<=p.max,'Límite fuera del rango.');x.limit=v}
  cardRecord(x,['Bloqueo actualizado','Autorización','Liquidación','Reversión','Pago','Devolución','Nuevo límite'][op]+' · '+L(v));
 }
-workflows.operateCredit=id=>{const x=byId(s.plastic.accounts,id);return form('Operar tarjeta · '+x.name,{op:choice('Acción',['Bloquear o desbloquear','Autorizar compra','Liquidar compra','Revertir autorización','Registrar pago','Devolución o contracargo','Modificar límite','Adelanto de efectivo','Cuotas sin interés','Extrafinanciamiento','Reponer tarjeta','Abrir reclamo','Reconocer fraude','Emitir adicional']),v:amountField('Monto HNL',100,.01),term:integerField('Cuotas',6,1,60)},p=>cardFinance(x,p),cupMeter(x),'Confirmar operación',p=>inspectCredit(x,p.op,p.v));};
+workflows.operateCredit=id=>{const x=byId(s.plastic.accounts,id);return form('Operar tarjeta · '+x.name,{op:choice('Acción',['Bloquear o desbloquear','Autorizar compra','Liquidar compra','Revertir autorización','Registrar pago','Devolución o contracargo','Modificar límite','Adelanto de efectivo','Cuotas sin interés','Extrafinanciamiento','Reponer tarjeta','Abrir reclamo','Reconocer fraude','Emitir adicional']),v:amountField('Monto HNL',100,.01),category:choice('Rubro',['General','Supermercado','Transporte']),term:integerField('Cuotas',6,1,60)},p=>cardFinance(x,p),cupMeter(x),'Confirmar operación',p=>inspectCredit(x,p.op,p.v));};
 function merchantPage(){
  return panel('Adquirencia',command('Afiliar comercio','merchant',0,'primary')+
  rowsOf('Comercio|Terminal|Ventas|Operaciones|Ticket|Devoluciones|Neto|Estado',hub().merchants,m=>[esc(m.name),catalogues.pos[m.type],L(m.sales),m.count,L(m.sales/Math.max(1,m.count)),L(m.returns),L(m.profit),m.active?command('Retirar','dropMerchant',m.id):'Baja']))+
@@ -236,7 +236,7 @@ workflows.assignCredit=()=>{
  form('Crédito por titular',{person:choice('Titular',customerNames()),plan:choice('Categoría',s.plastic.plans.map(p=>p.name)),score:integerField('Puntaje simulado de tarjeta · escala 300 a 850',750,300,850),limit:amountField('Límite HNL',20000,100),automatic:choice('Consumos y pagos simulados',yesNo)},p=>{
  const c=hub().people[p.person],bank=s.plastic,plan=bank.plans[p.plan];
  ensure(plan.mode!==2,'Emisión pausada.');
- const lead={name:c.name,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:p.score,manual:!p.automatic};
+ const lead={name:c.name,clienteId:c.id,client:c.id,id:++bank.seq,t:s.t,plan:p.plan,gross:c.income,score:p.score,manual:!p.automatic};
  bank.queue.push(lead);issueCard(lead,p.limit);spend(plan.issueCost||0);
  });
 };
@@ -252,7 +252,7 @@ function creditStatements(today){
  for(const x of s.plastic.accounts){
   if(x.authorized&&x.authorizedUntil<=today){x.authorized=0;cardRecord(x,'Autorización vencida')}
   if(!x.manual)continue;
-  const p=s.plastic.plans[x.plan];
+  const p=x.contract||s.plastic.plans[x.plan];
   if(x.until&&today>=x.until)x.blocked=true;
   if(x.statement?.due<=today&&x.statement.min>0&&!x.statement.overdue){
    x.overdue=true;x.statement.overdue=true;x.blocked=true;
@@ -276,7 +276,7 @@ function appliedCardPayment(x,v){
 }
 function cardFinance(x,p){
  const plan=s.plastic.plans[x.plan];
- if(p.op<=6)return creditAction(x,p.op,p.v);
+ if(p.op<=6)return creditAction(x,p.op,p.v,p.category);
  checkCardOperation(x,p.op,p.v);
  if(p.op===7||p.op===8||p.op===9){
   ensure(!x.blocked&&p.v<=cardCapacity(x),'Cupo insuficiente.');

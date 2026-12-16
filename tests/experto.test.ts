@@ -110,7 +110,7 @@ test('Migración aislada, configuración e instrucción pendiente recuperable',(
 test('Trayectoria, tres mandatos, balance separado y riqueza conservada',()=>{
  const r=scenario();
  r("s.personal=12345;const wealth=s.personal+equityValue();openPage=()=>{};const offers=s.career.offers");
- assert.equal(r("offers.map(x=>jobType(x.id)).join()"),'Banco,Financiera,Cooperativa');
+ assert.equal(r("offers.map(x=>jobType(x.id)).join()"),'Banco,Financiera,Cooperativa,Microfinanciera');
  r('takeJob(2)');
  assert.equal(r("s.personal===wealth&&!debt()&&!bonds()&&s.career.past.length===1&&expertCharter().limit===.15&&reconciled()&&valid(s)"),true);
 });

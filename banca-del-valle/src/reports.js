@@ -135,7 +135,11 @@ function tableFeatures(root){
   heads.forEach((cell,i)=>{
    cell.tabIndex=0;cell.title='Ordenar';
    cell.onclick=()=>{
-    tr.sort((a,b)=>order*(a.cells[i]?.textContent||'').localeCompare(b.cells[i]?.textContent||'','es',{numeric:true}));
+    tr.sort((a,b)=>{
+     const left=a.cells[i]?.textContent||'',right=b.cells[i]?.textContent||'';
+     const parse=v=>Number(v.replace(/^[A-Z]{1,3} |,| %$/g,''));
+     return order*(Number.isFinite(parse(left))&&Number.isFinite(parse(right))?parse(left)-parse(right):left.localeCompare(right,'es',{numeric:true}));
+    });
     order*=-1;body.append(...tr);refresh();
    };
    cell.onkeydown=e=>{if(e.key==='Enter')cell.click()};
