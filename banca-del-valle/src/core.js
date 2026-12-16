@@ -295,6 +295,7 @@ function cardRecord(x,event){
  if(lib.history.length>500)lib.history.length=500;
 }
 function cardDecision(x,p){
+ if(s.dios&&p.mode!==2)return 'Elegible';
  let reasons=[];
  if(x.score<p.floor)reasons.push('puntaje bajo');
  if(x.gross<p.rejectIncome)reasons.push('ingreso bruto insuficiente');
@@ -319,7 +320,7 @@ function reviewCards(plan=-1){
   if(decision.startsWith('Rechazo')){
    cardRecord(x,decision+' · '+p.name+' · '+x.score+' pts · '+native(x.gross));
    lib.queue.splice(lib.queue.indexOf(x),1);
-  }else if(p.mode===1&&decision==='Elegible')issueCard(x,suggested(x,p));
+  }else if((s.dios&&p.mode!==2||p.mode===1)&&decision==='Elegible')issueCard(x,suggested(x,p));
  }
 }
 function cardLeads(plan=-1){
@@ -362,7 +363,7 @@ function cardClose(){
   const p=a.contract||lib.plans[a.plan];
   if(cardRenewal(a,p))m.waived++;
   const start=a.balance;
-  const principal=a.manual?0:Math.min(start,round2(start*(randomValley()<.4?1:rand(.15,.8))));
+  const principal=s.dios?start:a.manual?0:Math.min(start,round2(start*(randomValley()<.4?1:rand(.15,.8))));
   a.balance=round2(start-principal);
   m.paid+=principal;s.cash+=principal;
   const exempt=totalOf(a.splits||[],x=>x.interestFree?x.remaining:0);
@@ -370,18 +371,29 @@ function cardClose(){
   m.interest+=charge;
   if(a.manual){a.balance=round2(a.balance+charge);s.cash-=charge}
   if(p.auto&&!a.client&&a.age>0&&a.age%6===0&&!a.overdue)a.limit=Math.min(p.max,round2(a.limit*1.1));
-  const spend=Math.floor(Math.max(0,Math.min(a.blocked||a.manual?0:a.limit-a.balance-(a.authorized||0),a.gross*rand(.08,.65),s.cash-totalDeposits()*.18,headroom+principal)));
+  const spend=s.dios?guaranteedSpend(a):Math.floor(Math.max(0,Math.min(a.blocked||a.manual?0:a.limit-a.balance-(a.authorized||0),a.gross*rand(.08,.65),s.cash-totalDeposits()*.18,headroom+principal)));
   headroom+=principal-spend;
-  a.lastSpend=spend;a.spent+=spend;a.balance+=spend;s.cash-=spend;m.spend+=spend;
+  trackPurchase(a,spend);
+  a.lastSpend=s.dios?a.monthSpend:spend;a.spent+=spend;a.balance+=spend;s.cash-=spend;m.spend+=spend;
+  if(s.dios){
+   const early=a.earlyMonth===s.t?a.earlyPayment:0;
+   s.cash+=a.balance;m.paid+=a.balance+early;a.balance=0;
+   appliedCardPayment(a,principal+spend);
+   a.lastFullPayment=round2(principal+spend+early);
+   cardRecord(a,'Dios · consumo '+L(a.lastSpend)+' · pago total '+L(a.lastFullPayment));
+  }else delete a.lastFullPayment;
   if(a.level&&a.rules?.fee)collect(a.level*a.rules.fee);
   m.fees+=chargeMembership(a);m.insurance+=p.insurance;
   if(p.insurance){
    a.premiumDue=round2((a.premiumDue||0)+p.insurance);
    hub().premiumDue=round2((hub().premiumDue||0)+p.insurance);
    cardRecord(a,'Prima por cobrar · '+L(p.insurance));
-   if(!a.manual&&a.gross>=a.premiumDue){s.cash+=a.premiumDue;a.premiumDue=0}
+   if(s.dios||!a.manual&&a.gross>=a.premiumDue){s.cash+=a.premiumDue;a.premiumDue=0}
   }
-  m.earned+=cardPoints(a,p,spend);if(spend)m.rewards+=round2(spend*(p.cashback||0)/100)+(p.processing||0);
+  if(s.dios&&spend){
+   const before=a.points;
+   m.rewards+=rewardPurchase(a,p,spend,0)+(p.processing||0);m.earned+=a.points-before;
+  }else{m.earned+=cardPoints(a,p,spend);if(spend)m.rewards+=round2(spend*(p.cashback||0)/100)+(p.processing||0)}
   if(a.points>=500&&randomValley()<.3){
    const redeem=Math.floor(a.points/500)*500;
    a.points-=redeem;m.rewards+=round2(redeem*p.worth);
@@ -841,6 +853,13 @@ function reason(x){
 }
 function autoReview(x){
  if(x.type===5)return educationReview(x);
+ if(s.dios){
+  x.approved=true;
+  try{guardCredit();assertCoreLimit(x.amount);checkGuaranteedFunds(x.amount)}catch(err){x.waiting=err.message;return}
+  if(capital()<simReg().solvency/100*(credit()+x.amount+stocks()*1.5)){x.waiting='Límite de solvencia';return}
+  delete x.waiting;approve(x,'Dios');
+  return;
+ }
  if(expert()?.freeze>=dayNo()||rejectMatch(x))return;
  let i=s.agents.findIndex(a=>a.on&&!issues(x,a).length);
  if(i<0)return;
@@ -1122,6 +1141,7 @@ function takeJob(i){
  for(let j=0;j<6;j++)s.pending.push(request(j%5));
  channel=ROOM;cardPage=contestTab=0;
  if(old.valle?.expert)startExpert();
+ if(old.dios){s.dios=true;reviewCards();guaranteedApplications()}
  if(old.valle?.missions)hub().missions=old.valle.missions;
  log('Inicio de mandato · '+o.role+' de '+s.name);
  $('box').close();openPage(0);notify('Asumiste la dirección de '+s.name);
@@ -1237,7 +1257,8 @@ const ratio = () => {
  const risk=credit()+stocks()*1.5+(b.mergedAssets||0)+.2*(b.networkDue||0)-totalOf(s.loans,x=>Math.min(x.amount,(x.pledge||0)*.35));
  return 100*eligible/Math.max(1,risk);
 };
-const liquidity = () => 100 * (s.cash + .85 * bonds()) / Math.max(1, totalDeposits() * .22 + (s.valle?.unsettled||0) + sum(s.debts.filter(x => x.term <= 1).map(x => x.amount)));
+const liquidity = () => 100 * (s.cash + .85 * bonds()) / liquidityBase();
+const liquidityBase = (deposits=totalDeposits()) => Math.max(1, deposits * .22 + (s.valle?.unsettled||0) + sum(s.debts.filter(x => x.term <= 1).map(x => x.amount)));
 function point() {
   return [capital(), assets(), totalDeposits(), credit(), s.cash];
 }
@@ -1353,6 +1374,7 @@ function closeMonth(){
  });
 }
 function closePeriod() {
+  if(s.dios)guaranteedApplications();
   auxiliaryMonth();
   post('Movimientos previos al cierre');
   const scenario=conditions(),oldFX=foreign();
@@ -1384,7 +1406,7 @@ function closePeriod() {
       interest+=m.interest;loss+=m.loss;continue;
     }
     let risk=riskOf(x)*scenario.risk;
-    if (!x.seed && randomValley() < risk) {
+    if (!s.dios && !x.seed && randomValley() < risk) {
       let write = x.amount * (x.type === 2 ? .2 : x.type === 1 ? .35 : .68);
       s.cash += x.amount - write;
       vintageMove(x.folio,"loss",write);loss += write;
@@ -1494,7 +1516,7 @@ function closePeriod() {
   s.extra = 0;
   s.campaign = Math.max(0, s.campaign - 1);
   s.trust = clamp(s.trust + (s.fee > 110 ? -3 : s.fee > 85 ? -1 : 1) + (s.staff[3] ? 1 : 0) - (s.pending.filter(x => x.age >= 1).length > 3 ? 2 : 0), 0, 100);
-  s.pending = s.pending.filter(x => x.type===5&&x.waiting||++x.age<2);
+  s.pending = s.pending.filter(x => (s.dios||x.type===5)&&x.waiting||++x.age<2);
   for (let i = 0; i < Math.min(15, 4 + s.branches.length + s.tech); i++) {
     let x = request((i + s.t) % 5);
     s.pending.push(x);
@@ -1598,7 +1620,7 @@ function metrics() {
 const agendaItem = (ic, title, sub, n, cls = '') => '<div class="listitem"><span class="badge ' + cls + '">' + icon(ic) + '</span><div><h3>' + title + '</h3><small>' + sub + '</small></div>' + btn('Ver', 'openPage(' + n + ')') + '</div>';
 function requests(short = false) {
   let a = short ? s.pending.slice(0, 3) : s.pending;
-  return card('<div class="spread">Solicitudes de crédito ' + (short ? link('Ver todas', 3) : pill(a.length + ' pendientes')) + '</div>', a.length ? table(['Solicitante', 'Producto', 'Monto', 'Puntaje', 'Tasa', 'Decisión'], a.map((x, i) => [esc(x.name), productName(x), money(x.amount), x.type===5?pill('3 notas','blue'):pill(x.score, x.score < 620 ? 'danger' : x.score < 740 ? 'warn' : ''), pct(x.rate), btn('Evaluar', 'evaluateLoan(' + i + ')')])) : empty('Sin solicitudes pendientes. Llegarán más al cierre mensual.'), 'section');
+  return card('<div class="spread">Solicitudes de crédito ' + (short ? link('Ver todas', 3) : pill(a.length + ' pendientes')) + '</div>', a.length ? table(['Solicitante', 'Producto', 'Monto', 'Puntaje', 'Tasa', 'Decisión'], a.map((x, i) => [esc(x.name), productName(x), money(x.amount), x.type===5?pill('3 notas','blue'):pill(x.score, x.score < 620 ? 'danger' : x.score < 740 ? 'warn' : ''), pct(x.rate), x.waiting&&s.dios?pill('Aprobado · pendiente','warn'):btn('Evaluar', 'evaluateLoan(' + i + ')')])) : empty('Sin solicitudes pendientes. Llegarán más al cierre mensual.'), 'section');
 }
 
 
@@ -2298,7 +2320,7 @@ function installment(x){
 function originate(name,amount,rate,term,grace,pledge,variable,score,internal=false,internalScore=false){
  guardCredit();
  assertCoreLimit(amount);
- ensure(name.trim()&&amount>0&&grace<term&&(internalScore?score>=0&&score<=100:score>=500),'Revisá titular, plazo, gracia y puntaje mínimo de 500.');
+ ensure(name.trim()&&amount>0&&grace<term&&(internalScore?score>=0&&score<=100:s.dios||score>=500),'Revisá titular, plazo, gracia y puntaje mínimo de 500.');
  ensure((internal||s.cash-amount>=totalDeposits()*simReg().reserve/100)&&capital()>=(credit()+amount+stocks()*1.5)*simReg().solvency/100,'Liquidez o solvencia insuficiente.');
  const x={name,amount,original:amount,term,grace,rate,score,pledge,variable,spread:rate-s.base,
   type:0,scale:internalScore?100:850,folio:++s.serial,managed:true,arrears:0,provision:0,duration:term,asOf:s.t,initialRate:rate};
@@ -2312,7 +2334,7 @@ function release(x){
 function serviceLoan(x){
  if(x.serviced===s.t)return {interest:0,loss:0};
  if(x.variable)x.rate=clamp(round2(s.base+x.spread),0,45);
- if(x.arrears||randomValley()<riskOf(x)*conditions().risk*(x.client?1+Math.max(0,economy().unemployment-6)*.08:1)){
+ if(!s.dios&&(x.arrears||randomValley()<riskOf(x)*conditions().risk*(x.client?1+Math.max(0,economy().unemployment-6)*.08:1))){
   if(!x.arrears)x.missed={month:s.t,sequence:x.duration-x.term+1,due:dayNo(),...installment(x)};
   x.arrears++;x.daysLate=Math.max(1,x.daysLate||0);
   const prior=x.provision;

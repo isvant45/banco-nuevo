@@ -213,12 +213,12 @@ function creditAction(x,op,v,category=0){
  if(op===1){ensure(!x.blocked&&v<=cardCapacity(x),'Sin cupo disponible.');x.authorized=round2(x.authorized+v);x.authorizedUntil=dayNo()+7}
  if(op===2){
   ensure((!x.authorizedUntil||dayNo()<x.authorizedUntil)&&!x.blocked&&v<=x.authorized,'Revisá autorización.');pay(v);x.authorized=round2(x.authorized-v);
-  x.balance=round2(x.balance+v);x.spent=round2(x.spent+v);spend(rewardPurchase(x,p,v,category)+(p.processing||0));
+  x.balance=round2(x.balance+v);x.spent=round2(x.spent+v);trackPurchase(x,v);spend(rewardPurchase(x,p,v,category)+(p.processing||0));
  }
  if(op===3){ensure(v<=x.authorized,'Excede lo autorizado.');x.authorized=round2(x.authorized-v)}
  if(op===4||op===5){
   ensure(v<=x.balance,'Importe mayor al saldo.');
-  if(op===5){ensure(v<=x.spent,'Reembolso fuera del ciclo.');x.spent=round2(x.spent-v);undoReward(x,p,v)}
+  if(op===5){ensure(v<=x.spent,'Reembolso fuera del ciclo.');x.spent=round2(x.spent-v);trackPurchase(x,-v);undoReward(x,p,v)}
   x.balance=round2(x.balance-v);s.cash+=v;appliedCardPayment(x,v);
  }
  if(op===6){if(x.client&&v>x.limit){const c=holder(x.client);checkPerson(c);ensure(v<=3*(c.income-c.expenses-c.externalDue)&&!x.overdue,'Capacidad insuficiente')}ensure(v>=round2(x.balance+x.authorized)&&v<=p.max,'Límite fuera del rango.');x.limit=v}
@@ -254,6 +254,7 @@ function creditStatements(today){
   if(!x.manual)continue;
   const p=x.contract||s.plastic.plans[x.plan];
   if(x.until&&today>=x.until)x.blocked=true;
+  if(s.dios&&x.statement?.due<=today&&x.statement.min>0)payGuaranteedCard(x);
   if(x.statement?.due<=today&&x.statement.min>0&&!x.statement.overdue){
    x.overdue=true;x.statement.overdue=true;x.blocked=true;
    cardRecord(x,'Mora · mínimo vencido '+L(x.statement.min));
@@ -284,7 +285,7 @@ function cardFinance(x,p){
   if(p.op===7)collect(round2(p.v*(plan.advance??3)/100));
   else{
    x.splits??=[];x.splits.push({remaining:p.v,payment:round2(p.v/p.term),interestFree:p.op===8});
-   x.spent=round2(x.spent+p.v);cardPoints(x,plan,p.v);
+   x.spent=round2(x.spent+p.v);trackPurchase(x,p.v);cardPoints(x,plan,p.v);
   }
  }else if(p.op===10){
   spend(plan.replace??50);x.until=dayNo()+1080;x.blocked=!!x.overdue;

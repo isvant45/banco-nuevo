@@ -63,17 +63,17 @@ function submitLoan(id,p){
  c.queries++;
  const r=assess(c,p,risk).match;
  const offer=currentOffer(p.kind);
- checkTerms(p,c,risk,offer);
+ if(!s.dios)checkTerms(p,c,risk,offer);
  const q={maker:'Originación',registeredBy:s.ceo,offer,...initRate({...p,active:true}),sourceRef:ref,signature,id:idNext(),client:id,day:dayNo(),score:risk.score,level:r?.level??11,action:r?.action??10,rule:r?.id||0,state:'Pendiente'};
  if(expert())q.model={pd:risk.pd,weights:risk.weights.slice(),scale:hub().settings['weights'+q.kind]?.scale??1};
  hub().queue.unshift(q);
- evaluateDeskCredit(q,risk,0);
+ if(s.dios)guaranteedCredit(q);else evaluateDeskCredit(q,risk,0);
  return q;
 }
 function checkDisbursement(q){
  guardCredit();
- verifyMandate(q);
- if(q.flowReview)ensure(q.amount<=creditCeiling(holder(q.client),q.flowReview).max,'Cambió el límite de riesgo');
+ if(!s.dios)verifyMandate(q);
+ if(!s.dios&&q.flowReview)ensure(q.amount<=creditCeiling(holder(q.client),q.flowReview).max,'Cambió el límite de riesgo');
  assertCoreLimit(q.amount);
  const c=holder(q.client),reg=simReg();checkPerson(c);
  ensure(q.amount+totalOf(loansFor(c.id),a=>a.amount)<=capital()*reg.limit/100,'Excede el límite regulatorio individual.');
@@ -255,7 +255,7 @@ workflows.disburse=id=>{
  confirmValley('Aceptar contrato y desembolsar',()=>{q.acceptance={day:dayNo(),client:q.client};decideLoan(q,true)},'Al confirmar se registra la aceptación simulada del titular y la comprobación documental. '+L(q.amount)+' · '+(q.destination?'Abono a cuenta '+q.destination:'Salida por caja')+' · vigencia hasta '+when(q.expiry));
 };
 function checkDelinquency(){
- for(const q of hub().queue)if(q.state==='Autorizada'&&dayNo()>q.expiry)q.state='Expirada';
+ for(const q of hub().queue)if(q.state==='Autorizada'&&s.dios&&q.approver==='Dios')q.expiry=dayNo()+30;else if(q.state==='Autorizada'&&dayNo()>q.expiry)q.state='Expirada';
  for(const x of s.loans)if(x.managed&&x.arrears){
   x.daysLate=(x.daysLate||0)+1;
   if(x.client){

@@ -52,7 +52,7 @@ for(const card of [false,true]){
 }
 function linkCard(id,p){
  const c=holder(id),a=primaryOf(id);checkPerson(c);
- ensure(a&&!a.cardId&&p.limit<=(c.income-c.expenses-c.externalDue)*3,'Sin cuenta libre o capacidad de pago');
+ ensure(a&&!a.cardId&&(s.dios||p.limit<=(c.income-c.expenses-c.externalDue)*3),'Sin cuenta libre o capacidad de pago');
  ensure(s.plastic.plans[p.plan]?.mode!==2,'Emisión pausada');
  const x={manual:true,contract:structuredClone(s.plastic.plans[p.plan]),client:id,clienteId:id,name:c.name,gross:c.income,score:Math.round(300+rating(c).score*5.5),plan:p.plan,id:++s.plastic.seq,t:s.t,reward:p.reward,level:p.plan%4,rules:{...promotionRules()}};
  s.plastic.queue.push(x);issueCard(x,p.limit);spend(x.contract.issueCost||0);a.cardId=x.id;
@@ -112,14 +112,14 @@ function creditCeiling(c,p){
 function routeCredit(c,p){
  checkPerson(c);
  const cut=creditCeiling(c,p);
- ensure(p.amount<=cut.max&&p.amount>0,'Contraoferta · '+L(cut.max)+' · '+cut.reason);
+ ensure((s.dios||p.amount<=cut.max)&&p.amount>0,'Contraoferta · '+L(cut.max)+' · '+cut.reason);
  if(p.facility)ensure(c.division===2,'Modalidad exclusiva de PyME');
  const q=submitLoan(c.id,{...Object.fromEntries(Object.entries(rateFields(true)).map(([k,v])=>[k,Array.isArray(v[1])?v[2]:v[1]])),amount:p.amount,rate:12,term:12,kind:0,method:0,grace:0,fullGrace:0,pledge:p.pledge,upfront:0,feePct:0,insurance:0,taxRate:0,currency:0,deferred:1,purpose:p.facility===1?'Descuento de facturas':p.facility===2?'Disposición revolvente':purposes[c.division||0],flowReview:{...p}});
  return q;
 }
 workflows.flowCredit=id=>form('Evaluación · '+purposes[holder(id).division||0],{...(holder(id).division===2?{facility:choice('Modalidad',['Inventario','Descuento de facturas','Disposición revolvente']),lineLimit:amountField('Límite solicitado de línea',100000,1)}:{}),amount:amountField('Solicitud HNL',20000,1),docs:choice('Documentación verificada',yesNo),pledge:amountField('Garantía',25000),sales:amountField('Ventas o flujo mensual',50000),quality:amountField('Facturas admisibles %',80,0,100),season:amountField('Variación estacional %',0,-90,100),committee:choice('Escalar al comité',yesNo)},p=>{routeCredit(holder(id),p)},empty('Tasa 12 % a 12 meses. Confirmar remite a evaluación.'),'Remitir solicitud',p=>{
  const {reason,max}=creditCeiling(holder(id),p),text='Límite · '+reason+' · '+L(max);
- return {max,text,error:p.amount>max?'Contraoferta · '+text:''};
+ return {max,text,error:!s.dios&&p.amount>max?'Contraoferta · '+text:''};
 });
 
 const quoteTypes=['Fondeo interbancario','Repo','Compra de USD','Sindicación','Subasta del Tesoro','Banco Central','Participación','Carta de crédito USD','Corresponsalía','Línea mayorista','Compra de cartera','Venta de cartera'];
